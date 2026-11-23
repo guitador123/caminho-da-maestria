@@ -5,7 +5,7 @@ Grava a versao (o commit) no arquivo `assets/versao.txt`.
 O .exe usa esse arquivo para saber de qual commit ele foi feito: e
 com isso que ele descobre que ha versao nova no GitHub.
 
-    python gravar_versao.py
+    python scripts/gravar_versao.py
 
 (roda antes de empacotar o .exe)
 """
@@ -16,7 +16,9 @@ import subprocess
 import sys
 from datetime import datetime
 
-RAIZ = os.path.dirname(os.path.abspath(__file__))
+# este script fica em scripts/; a raiz do projeto e a pasta de cima
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(RAIZ, "src"))   # assinatura, atualizacao
 DESTINO = os.path.join(RAIZ, "assets", "versao.txt")
 
 

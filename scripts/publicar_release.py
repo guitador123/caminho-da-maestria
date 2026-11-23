@@ -16,8 +16,8 @@ Depois disso, qualquer .exe instalado que abrir o programa:
   - baixa o .zip;
   - troca os arquivos e abre de novo.
 
-    python publicar_release.py            (sugere a proxima versao)
-    python publicar_release.py v1.2       (forca a versao)
+    python scripts/publicar_release.py            (sugere a proxima versao)
+    python scripts/publicar_release.py v1.2       (forca a versao)
 """
 
 import io
@@ -28,7 +28,9 @@ import sys
 import zipfile
 from datetime import datetime
 
-RAIZ = os.path.dirname(os.path.abspath(__file__))
+# este script fica em scripts/; a raiz do projeto e a pasta de cima
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(RAIZ, "src"))   # assinatura, atualizacao
 DIST = os.path.join(RAIZ, "dist", "Caminho da Maestria")
 SAIDA = os.path.join(RAIZ, "instalador")
 # sem espaco: o GitHub troca espaco por ponto no nome do asset
@@ -77,7 +79,7 @@ def main():
                          "publica embutida no app (assinatura.py)")
 
     print("1) gravando a versao...")
-    resultado = rodar([PYTHON, "gravar_versao.py"])
+    resultado = rodar([PYTHON, os.path.join("scripts", "gravar_versao.py")])
     print(resultado.stdout.strip())
 
     print("\n2) empacotando o programa (pyinstaller)...")
@@ -94,7 +96,8 @@ def main():
     print("\n3) montando o instalador (com o programa dentro)...")
     instalador = os.path.join(RAIZ, "instalador")
     try:
-        resultado = rodar([PYTHON, "gerar_instalador.py"], timeout=3600)
+        resultado = rodar([PYTHON, os.path.join("scripts", "gerar_instalador.py")],
+                          timeout=3600)
         print(resultado.stdout.strip()[-400:])
     except Exception as erro:
         print("AVISO: nao consegui montar o instalador:", erro)
@@ -119,7 +122,7 @@ def main():
 
     # 5) a auditoria (o pacote nao pode ter segredo)
     print("\n5) auditando o pacote...")
-    resultado = rodar([PYTHON, "auditoria_instalador.py"])
+    resultado = rodar([PYTHON, os.path.join("scripts", "auditoria_instalador.py")])
     if "APROVADO" not in resultado.stdout:
         print(resultado.stdout[-800:])
         raise SystemExit("ERRO: o pacote tem segredo (veja o relatorio)")

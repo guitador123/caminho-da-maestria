@@ -6,7 +6,7 @@ O instalador e um .zip que, quando descompactado, instala o app
 completo (Python e todas as dependencias ja embutidos pelo PyInstaller
 na pasta `_internal`) e cria os atalhos.
 
-    python gerar_instalador.py
+    python scripts/gerar_instalador.py
 
 Saida:
     instalador\\Caminho da Maestria - Instalador\\   (a pasta do instalador)
@@ -22,7 +22,8 @@ import re
 import shutil
 import zipfile
 
-RAIZ = os.path.dirname(os.path.abspath(__file__))
+# este script fica em scripts/; a raiz do projeto e a pasta de cima
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(RAIZ, "dist", "Caminho da Maestria")
 SAIDA = os.path.join(RAIZ, "instalador")
 NOME_PASTA = "Caminho da Maestria - Instalador"

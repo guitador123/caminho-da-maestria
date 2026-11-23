@@ -10,10 +10,11 @@ import sys
 
 
 def app_dir():
-    """Pasta do app: fonte = pasta do .py; congelado = pasta do .exe."""
+    """Pasta do app: fonte = raiz do projeto (o codigo fica em src/);
+    congelado = pasta do .exe."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def assets_dir():

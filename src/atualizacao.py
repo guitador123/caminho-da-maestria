@@ -73,10 +73,12 @@ def _falhou(contexto):
 
 
 def _app_dir():
-    """A pasta do programa (no .exe, a pasta do executavel)."""
+    """A pasta do programa: no .exe, a do executavel; no fonte, a raiz do
+    projeto (onde ficam o .git e o atalho app_grandchase.py; o codigo fica
+    em src/)."""
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.abspath(__file__))
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def _caminho_versao():

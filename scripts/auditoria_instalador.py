@@ -3,7 +3,7 @@
 Revisa o instalador (o .zip) antes de distribuir: procura chaves
 secretas, senhas e dados pessoais dentro do pacote.
 
-    python auditoria_instalador.py
+    python scripts/auditoria_instalador.py
 
 Se achar algo, sai com erro (nao distribua o pacote).
 """
@@ -14,7 +14,8 @@ import re
 import sys
 import zipfile
 
-RAIZ = os.path.dirname(os.path.abspath(__file__))
+# este script fica em scripts/; a raiz do projeto e a pasta de cima
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ZIP = os.path.join(RAIZ, "instalador",
                    "Caminho-da-Maestria-Instalador.zip")
 RELATORIO = os.path.join(RAIZ, "instalador", "RELATORIO-SEGURANCA.txt")
@@ -46,7 +47,7 @@ NOMES_SUSPEITOS = ("login_prefs", "gc_app.log", "id_rsa", "credentials",
 def main():
     if not os.path.exists(ZIP):
         raise SystemExit(f"o instalador nao existe: {ZIP}\n"
-                         "rode: python gerar_instalador.py")
+                         "rode: python scripts/gerar_instalador.py")
 
     print(f"revisando: {ZIP}")
     print(f"tamanho  : {os.path.getsize(ZIP) / (1024 * 1024):.0f} MB\n")
