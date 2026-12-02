@@ -173,6 +173,31 @@ def evolucao_personagens(semanas):
     return sorted(saida, key=lambda item: item[2], reverse=True)
 
 
+def destaques_da_semana(semanas):
+    """(mais, menos): o personagem que mais e o que menos evoluiu o Ataque
+    Total na ultima semana da lista. Cada um e um dict com nome, poder,
+    diferenca e percentual.
+
+    So conta quem tem a semana anterior registrada; com menos de 2
+    personagens assim devolve None (nao ha o que comparar). Empate: o de
+    Ataque Total mais alto fica com "mais evoluiu" e o mais baixo com
+    "menos evoluiu" (assim os dois nunca sao o mesmo)."""
+    candidatos = []
+    for nome, _serie, atual, diferenca in evolucao_personagens(semanas):
+        if diferenca is None:
+            continue
+        anterior = atual - diferenca
+        candidatos.append({
+            "nome": nome, "poder": atual, "diferenca": diferenca,
+            "percentual": (diferenca / anterior * 100) if anterior else None})
+    if len(candidatos) < 2:
+        return None
+    mais = max(candidatos, key=lambda c: (c["diferenca"], c["poder"]))
+    resto = [c for c in candidatos if c is not mais]
+    menos = min(resto, key=lambda c: (c["diferenca"], c["poder"]))
+    return mais, menos
+
+
 # ------------------------------------------------------------------- datas
 def ultimo_reset(agora=None):
     """A data (Brasilia) do reset mais recente (quarta 03h) ate `agora`."""
