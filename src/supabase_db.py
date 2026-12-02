@@ -108,7 +108,9 @@ EXTRAS_OPCIONAIS = {
                     "ataque", "ataque_especial", "critico", "dano_critico",
                     "dano_costas",
                     # colecao de cartas (15.4, sql/colecao_cartas.sql)
-                    "colecao_cartas"},
+                    "colecao_cartas",
+                    # pet do Sistema de Recompensa (20, sql/pet_recompensa.sql)
+                    "pet_recompensa"},
     # o Colar (15.5, sql/colar.sql)
     "acessorios_titulo": {"colar"},
     # as 4 cartas de cada equipamento (15.3, sql/cartas_void.sql)

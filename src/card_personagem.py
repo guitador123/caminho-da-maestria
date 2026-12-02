@@ -19,7 +19,8 @@ from registro import falha
 from dados_app import (abreviar_ataque, formatar_percentual, soma_no_milhar,
                        ler_titulos, ler_cartas, estado_da_carta,
                        coluna_cartas, PECAS_COM_CARTAS, SLOTS_CARTAS,
-                       coluna_pedra, ler_pedra, cor_da_pedra, status_forte)
+                       coluna_pedra, ler_pedra, cor_da_pedra, status_forte,
+                       ler_pet)
 
 # --------------------------------------------------------------------- cores
 CORES = {
@@ -55,7 +56,11 @@ ESCALA_MAX = 1.6         # no QHD (2560)
 X_NOME_PECA = 61
 # Altura do card no design (escala 1.0). O app usa isso para escolher a
 # escala do card conforme a resolucao (para o card caber inteiro na tela).
-ALTURA_CARD_BASE = 1014       # +64 da faixa de status (15.1)
+ALTURA_CARD_BASE = 1070       # +64 da faixa de status (15.1), +56 do pet (20)
+# a faixa do pet (20), entre os status e o progresso
+COR_PET = "#5eead4"             # a patinha (verde-agua)
+COR_PET_CHIP = ("#0f766e", "#ecfeff")
+COR_SEM_PET = "#4b4570"
 
 PECAS_VOID = [
     ("arma", "Arma"), ("luvas", "Luvas"), ("cota", "Cota"), ("botas", "Botas"),
@@ -278,7 +283,7 @@ class CardPersonagem:
     _contador = 0
 
     def __init__(self, canvas, x, y, dados, ao_abrir=None, pasta_retratos=None,
-                 escala=1.0, ao_missao=None, ao_cartas=None):
+                 escala=1.0, ao_missao=None, ao_cartas=None, ao_pet=None):
         self.canvas = canvas
         self.x0 = x
         self.y0 = y
@@ -289,6 +294,8 @@ class CardPersonagem:
         self.ao_missao = ao_missao
         # callback das cartas do Void (15.3): (nome, peca)
         self.ao_cartas = ao_cartas
+        # callback do pet do Sistema de Recompensa (20): (nome)
+        self.ao_pet = ao_pet
         # o clique numa peca com cartas NAO abre a edicao do personagem
         # (o Tk chama os handlers de TODAS as tags do item)
         self._clique_tratado = False
@@ -379,6 +386,13 @@ class CardPersonagem:
         self._clique_tratado = True
         if self.ao_cartas:
             self.ao_cartas(self.dados.get("nome"), peca)
+
+    def _clicar_pet(self):
+        """Clique na faixa do pet: abre a edicao rapida dele (e nao a do
+        personagem)."""
+        self._clique_tratado = True
+        if self.ao_pet:
+            self.ao_pet(self.dados.get("nome"))
 
     def _clicar_missao(self, chave, nome):
         """Clique num chip de missao (so age se o app estiver no modo)."""
@@ -577,8 +591,13 @@ class CardPersonagem:
         L["status_valor_h"] = alt(13, "bold")
         L["status_h"] = 8 + L["status_rotulo_h"] + L["status_valor_h"] + 8
 
+        # --- pet do Sistema de Recompensa (20) ---
+        L["pet_y"] = L["status_y"] + L["status_h"] + 8
+        L["pet_rotulo_h"] = alt(8)
+        L["pet_h"] = 7 + L["pet_rotulo_h"] + alt(12, "bold") + 7
+
         # --- progresso ---
-        L["prog_titulo_y"] = L["status_y"] + L["status_h"] + 14
+        L["prog_titulo_y"] = L["pet_y"] + L["pet_h"] + 14
         L["painel_y"] = L["prog_titulo_y"] + alt(12, "bold") + 8
         L["stat_rotulo_h"] = alt(8)
         L["stat_valor_h"] = alt(15, "bold")
@@ -654,6 +673,7 @@ class CardPersonagem:
 
         self._desenhar_cabecalho()
         self._desenhar_status()
+        self._desenhar_pet()
         self._desenhar_progresso()
         self._desenhar_dungeons()
         self._desenhar_blocos()
@@ -866,6 +886,63 @@ class CardPersonagem:
             self.create_text(cx, y + 8 + lay["status_rotulo_h"], text=valor,
                              font=self.f(tamanho, "bold"),
                              fill=CORES["texto"], anchor="n")
+
+    # --------------------------------------------------------------- pet --
+    def _patinha(self, cx, cy, cor):
+        """Uma patinha (4 dedos + a almofada), centrada em (cx, cy)."""
+        self.create_oval(cx - 5, cy - 1, cx + 5, cy + 7, fill=cor, outline="")
+        for dx, dy in ((-7.5, -4), (-3, -8), (3, -8), (7.5, -4)):
+            self.create_oval(cx + dx - 2.4, cy + dy - 2.6, cx + dx + 2.4,
+                             cy + dy + 2.6, fill=cor, outline="")
+
+    def _desenhar_pet(self):
+        """Faixa do pet do Sistema de Recompensa (20, opcao B): patinha,
+        "PET DE RECOMPENSA", o nome e a temporada num chip. Sem pet, a faixa
+        apagada com "Nao tem". Clicar abre a edicao rapida do pet."""
+        temporada, nome = ler_pet(self.dados.get("pet"))
+        tem = temporada is not None
+        lay = self._layout()
+        y = lay["pet_y"]
+        altura = lay["pet_h"]
+        largura = LARGURA - MARGEM * 2
+        tag = f"{self.tag}_pet"
+        self.create_image(MARGEM, y, anchor="nw", tags=(tag,), image=self._img(
+            "painel_pet", self._painel(
+                CORES["painel"], largura, altura,
+                borda=CORES["painel_borda"] if tem else COR_SEM_PET)))
+        self._patinha(MARGEM + 20, y + altura / 2,
+                      COR_PET if tem else COR_SEM_PET)
+        x_texto = MARGEM + 38
+        self.create_text(x_texto, y + 7, text="PET DE RECOMPENSA",
+                         font=self.f(8), fill=CORES["fraco"], anchor="nw",
+                         tags=(tag,))
+        direita = MARGEM + largura - 10
+        if tem:
+            chip = f"Temp. {temporada}"
+            largura_chip = self._largura_design(chip, 10) + 16
+            alto_chip = max(self._alt(10, "bold") + 6, 20)
+            self._chip(direita - largura_chip, y + (altura - alto_chip) / 2,
+                       chip, COR_PET_CHIP[0], COR_PET_CHIP[1], tamanho=10,
+                       altura=alto_chip, radius=alto_chip / 2, tags=(tag,))
+            espaco = (direita - largura_chip - 8 - x_texto) * self.s
+            texto = self._cortar(nome or "Sem nome", 12, "bold", espaco)
+            cor = CORES["texto"] if nome else CORES["suave"]
+        else:
+            texto, cor = "Não tem", CORES["fraco"]
+        self.create_text(x_texto, y + 7 + lay["pet_rotulo_h"], text=texto,
+                         font=self.f(12, "bold"), fill=cor, anchor="nw",
+                         tags=(tag,))
+        if self.ao_pet:
+            # area clicavel da faixa inteira (como a linha das cartas)
+            area = Image.new("RGBA", (max(1, int(largura * self.s)),
+                                      max(1, int(altura * self.s))),
+                             (0, 0, 0, 0))
+            self.create_image(MARGEM, y, anchor="nw", tags=(tag,),
+                              image=self._img("area_pet", area))
+            self.canvas.tag_bind(tag, "<Enter>",
+                                 lambda e: self.canvas.configure(cursor="hand2"))
+            self.canvas.tag_bind(tag, "<Button-1>",
+                                 lambda e: self._clicar_pet())
 
     # --------------------------------------------------------- progresso --
     def _desenhar_progresso(self):

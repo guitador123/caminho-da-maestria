@@ -123,6 +123,8 @@ ALIASES[normalizar("Void (1, 2 e 3) Andar")] = "void123_andar"
 
 # Coleção de cartas (15.4): "Coleção de Cartas" -> "colecao_cartas"
 ALIASES[normalizar("Coleção de Cartas")] = "colecao_cartas"
+# Pet do Sistema de Recompensa (20): "Pet de Recompensa" -> "pet_recompensa"
+ALIASES[normalizar("Pet de Recompensa")] = "pet_recompensa"
 
 
 def obter_opcoes(aba, coluna):

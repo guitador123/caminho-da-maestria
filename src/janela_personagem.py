@@ -28,7 +28,8 @@ from opcoes import obter_opcoes
 from dados_app import _num as _num_dados
 from dados_app import (STATUS_PERSONAGEM, _decimal, formatar_decimal,
                        soma_no_milhar, ler_titulos, juntar_titulos,
-                       titulos_do_jogo)
+                       titulos_do_jogo, COLUNA_PET, TEMPORADAS_PET,
+                       juntar_pet, ler_pet, validar_pet)
 from registro import falha
 
 ABA_GERAL = "Geral"
@@ -47,8 +48,42 @@ class _SeletorTitulos:
         return juntar_titulos(t for t, caixa in self.caixas if caixa.get())
 
 
+class _SeletorPet:
+    """Os campos do pet (20) respondem como um campo so: get() devolve o
+    texto gravado no banco ('11|Bolinha' ou ''). Incompleto (tem, mas sem
+    temporada ou nome): devolve o valor que ja estava (nao estraga nada)."""
+
+    def __init__(self, escolha, menu, entrada, erro, original):
+        self.escolha = escolha
+        self.menu = menu
+        self.entrada = entrada
+        self.erro = erro
+        self.original = original
+
+    def escolhido(self):
+        tem = self.escolha.get() == "Tem"
+        texto = self.menu.get()
+        temporada = ("" if texto == "–"
+                     else texto.replace("Temporada", "").strip())
+        return tem, temporada, self.entrada.get()
+
+    def erro_atual(self):
+        erro = validar_pet(*self.escolhido())
+        try:
+            self.erro.configure(text=erro or "")
+        except tk.TclError:
+            pass                      # janela ja fechada
+        return erro
+
+    def get(self):
+        if self.erro_atual():
+            return self.original
+        return juntar_pet(*self.escolhido())
+
+
 # rotulos dos status (15.1): a coluna e criada no dataframe se faltar
 _ROTULOS_STATUS = {rotulo for _c, _b, rotulo, _t in STATUS_PERSONAGEM}
+ROTULO_PET = "Pet de Recompensa"
 
 # (coluna na tabela, rotulo, tipo)
 CAMPOS_GERAIS = [
@@ -248,6 +283,10 @@ class JanelaPersonagem(ctk.CTkToplevel):
             text_color=CORES["roxo"])
         self._rotulo_soma.pack(side="left")
         self._atualizar_soma()
+
+        # pet do Sistema de Recompensa (20): o mesmo da edicao rapida
+        self._secao(rolagem, "Pet de Recompensa")
+        self._campo_pet(rolagem)
 
         self._secao(rolagem, "Progresso")
         for coluna, rotulo, tipo in CAMPOS_GERAIS[1:]:
@@ -450,6 +489,60 @@ class JanelaPersonagem(ctk.CTkToplevel):
         combo.bind("<<ComboboxSelected>>", lambda e: self._propagar())
         return combo
 
+    def _campo_pet(self, pai):
+        """Tem / Nao tem, a temporada (1 a 11) e o nome do pet."""
+        temporada, nome_pet = ler_pet(self._valor(self._geral, COLUNA_PET))
+        tem = temporada is not None
+        linha = self._linha_campo(pai, "Tem pet?")
+        estilo = dict(height=34, corner_radius=8, text_color=CORES["texto"],
+                      font=ctk.CTkFont(size=13))
+        escolha = ctk.CTkSegmentedButton(
+            linha, values=["Tem", "Não tem"], fg_color=CORES["painel"],
+            selected_color=CORES["roxo"], selected_hover_color="#a78bfa",
+            unselected_color=CORES["painel"],
+            unselected_hover_color="#3a3358", **estilo)
+        escolha.set("Tem" if tem else "Não tem")
+        escolha.pack(side="left")
+        linha = self._linha_campo(pai, "Temporada")
+        menu = ctk.CTkOptionMenu(
+            linha, width=170,
+            values=["–"] + [f"Temporada {n}" for n in TEMPORADAS_PET],
+            fg_color=CORES["painel"], button_color=CORES["roxo"],
+            button_hover_color="#a78bfa", dropdown_fg_color=CORES["painel"],
+            dropdown_hover_color="#3a3358", **estilo)
+        menu.set(f"Temporada {temporada}" if tem else "–")
+        menu.pack(side="left")
+        linha = self._linha_campo(pai, "Nome do pet")
+        entrada = ctk.CTkEntry(linha, width=220, fg_color=CORES["painel"],
+                               border_color=CORES["painel_borda"],
+                               placeholder_text="Ex.: Bolinha", **estilo)
+        if nome_pet:
+            entrada.insert(0, nome_pet)
+        entrada.pack(side="left")
+        erro = ctk.CTkLabel(pai, text="", height=18,
+                            font=ctk.CTkFont(size=12, weight="bold"),
+                            text_color="#f43f5e")
+        erro.pack(anchor="w", padx=8)
+        seletor = _SeletorPet(escolha, menu, entrada, erro,
+                              self._valor(self._geral, COLUNA_PET) or "")
+
+        def ligar(_v=None):
+            estado = "normal" if escolha.get() == "Tem" else "disabled"
+            menu.configure(state=estado)
+            entrada.configure(state=estado)
+            self._propagar()
+
+        escolha.configure(command=ligar)
+        menu.configure(command=lambda _v: self._propagar())
+        entrada.bind("<Return>", lambda e: self._propagar())
+        entrada.bind("<FocusOut>", lambda e: self._propagar())
+        if not tem:
+            menu.configure(state="disabled")
+            entrada.configure(state="disabled")
+        real = self._coluna_no_df(self.app.dfs.get(ABA_GERAL), COLUNA_PET)
+        self._pet = seletor
+        self._linhas[("geral", real or COLUNA_PET)] = seletor
+
     def _campo_titulo(self, pai):
         """Titulos (15.2): uma caixa por titulo do jogo, do mais forte ao
         mais fraco. O card mostra o mais forte e "+N" para os outros."""
@@ -490,7 +583,12 @@ class JanelaPersonagem(ctk.CTkToplevel):
                     continue
                 nome_coluna = coluna[1]
                 if nome_coluna not in df.columns:
-                    if nome_coluna not in _ROTULOS_STATUS:
+                    if isinstance(item, _SeletorPet):
+                        # pet (20) que ainda nao veio do banco: coluna vazia
+                        nome_coluna = ROTULO_PET
+                        if nome_coluna not in df.columns:
+                            df[nome_coluna] = ""
+                    elif nome_coluna not in _ROTULOS_STATUS:
                         continue
                     # status novo (15.1) que ainda nao veio do banco
                     df[nome_coluna] = 0
@@ -515,6 +613,9 @@ class JanelaPersonagem(ctk.CTkToplevel):
                             valor = f"{valor} / 30"
                     df.loc[mask, nome_coluna] = valor
                 else:
+                    if (isinstance(item, _SeletorPet)
+                            and df[nome_coluna].dtype != object):
+                        df[nome_coluna] = df[nome_coluna].astype(object)
                     df.loc[mask, nome_coluna] = item.get()
 
         df = self.app.dfs.get(ABA_PECAS)
@@ -561,6 +662,10 @@ class JanelaPersonagem(ctk.CTkToplevel):
 
     def _salvar(self):
         """Grava nos dataframes e pede o salvamento no Supabase."""
+        pet = getattr(self, "_pet", None)
+        if pet is not None and pet.erro_atual():
+            # tem pet, mas falta a temporada ou o nome: nao fecha
+            return
         try:
             self._aplicar_ao_df()
             self.app._marcar_modificado()

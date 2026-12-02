@@ -122,6 +122,8 @@ ROTULOS_COLUNAS = {
     # o andar do Void marcado pela Missao Rapida (17)
     "void123andar": "Void (1, 2 e 3) Andar",
     "void4andar": "Void 4 Andar",
+    # o pet do Sistema de Recompensa (20)
+    "petrecompensa": "Pet de Recompensa",
 }
 
 BASE_DIR = caminhos.app_dir()
