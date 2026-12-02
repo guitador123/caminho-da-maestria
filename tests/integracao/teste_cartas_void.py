@@ -124,10 +124,18 @@ def main(argv):
 
     try:
         print("2) clicar na Cota do card")
+        tamanho = (app.winfo_width(), app.winfo_height())
         _clicar_na_linha(app, _card(app, nome), "cota")
         janelas = _janelas(app, JanelaCartas)
+        if not janelas and (app.winfo_width(), app.winfo_height()) != tamanho:
+            # a janela mudou de tamanho no meio do clique (a grade foi
+            # redesenhada e o clique caiu fora da linha): clica de novo
+            print("   a janela mudou de tamanho no meio; clicando de novo")
+            _clicar_na_linha(app, _card(app, nome), "cota")
+            janelas = _janelas(app, JanelaCartas)
         if not janelas:
-            falhas.append("clicar na Cota nao abriu as cartas")
+            print("\nFALHOU:\n  - clicar na Cota nao abriu as cartas "
+                  f"(janela {app.winfo_width()}x{app.winfo_height()})")
             return 1
         if _janelas(app, JanelaPersonagem):
             falhas.append("abriu a edicao do personagem junto")

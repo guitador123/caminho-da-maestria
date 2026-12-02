@@ -38,6 +38,7 @@ SCRIPTS = [
     "teste_titulos.py",
     "teste_colecao_cartas.py",
     "teste_colar.py",
+    "teste_pet.py",
     "teste_cartas_void.py",
     "teste_void_andares.py",
     "teste_guias.py",

@@ -452,3 +452,60 @@ def novo_contador(atual, andar=None, desfazer=None):
     if desfazer:
         valor = max(0, valor - ANDARES_VOID[desfazer])
     return valor
+
+
+# ------------------------------- pet do Sistema de Recompensa (item 20) --
+# Cada personagem tem ou nao um pet do Sistema de Recompensa. Quem tem diz a
+# TEMPORADA (1 a 11) e o NOME (texto livre). No banco, uma coluna de texto
+# em user_characters: pet_recompensa = '11|Bolinha'; vazio = nao tem.
+COLUNA_PET = "pet_recompensa"
+TEMPORADAS_PET = list(range(1, 12))
+NOME_PET_MAXIMO = 30
+
+
+def limpar_nome_pet(nome):
+    """Tira espacos sobrando e o '|' (o separador do banco)."""
+    texto = " ".join(str(nome or "").replace("|", " ").split())
+    return texto[:NOME_PET_MAXIMO]
+
+
+def ler_pet(valor):
+    """'11|Bolinha' -> (11, 'Bolinha'). Vazio, 'nan' ou quebrado -> (None, '')
+    (o personagem nao tem pet)."""
+    texto = str(valor if valor is not None else "").strip()
+    if not texto or texto.lower() in ("nan", "none"):
+        return None, ""
+    temporada, _sep, nome = texto.partition("|")
+    try:
+        numero = int(float(temporada.strip()))
+    except (TypeError, ValueError):
+        return None, ""
+    if numero not in TEMPORADAS_PET:
+        return None, ""
+    return numero, limpar_nome_pet(nome)
+
+
+def validar_pet(tem, temporada, nome):
+    """Mensagem de erro, ou None se o pet pode ser gravado. Quem tem pet
+    precisa dizer a temporada E o nome."""
+    if not tem:
+        return None
+    try:
+        numero = int(str(temporada).strip())
+    except (TypeError, ValueError):
+        numero = None
+    if numero not in TEMPORADAS_PET:
+        return "Escolha a temporada do pet (1 a 11)."
+    if not limpar_nome_pet(nome):
+        return "Escreva o nome do pet."
+    return None
+
+
+def juntar_pet(tem, temporada, nome):
+    """(True, 11, 'Bolinha') -> '11|Bolinha'; sem pet -> ''."""
+    erro = validar_pet(tem, temporada, nome)
+    if erro:
+        raise ValueError(erro)
+    if not tem:
+        return ""
+    return f"{int(str(temporada).strip())}|{limpar_nome_pet(nome)}"

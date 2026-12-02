@@ -51,3 +51,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# segredos do ranking no Discord (nunca vao para o repositorio)
+/Discord API_Supabase function key.txt

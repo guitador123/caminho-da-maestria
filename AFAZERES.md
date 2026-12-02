@@ -132,8 +132,8 @@ Hoje são 42 scripts soltos que precisam de janela e de Supabase.
 - [x] A release ganha o número no **título** ("Caminho da Maestria 1.1.0"); o nome técnico (`v<data>-<commit>`) não mudou, para os `.exe` antigos continuarem se atualizando. `publicar_release.py` recusa publicar um número repetido
 - [x] Testes: `tests/test_atualizacao.py` (título → número, só verificar não instala nada) e `tests/integracao/teste_versao.py` (os 7 cenários do botão, com a instalação simulada)
 
-### 12. Visão da guilda
-- [ ] Ranking ou painel com o progresso semanal de todos (leitura entre membros via RLS)
+### 12. Visão da guilda ✅
+- [x] Ranking ou painel com o progresso semanal de todos (concluído em 30/11, por decisão do usuário: a guia Guilda, a guia Ranking e o ranking no Discord atendem; a leitura entre contas é por funções do banco que só leem, e as tabelas continuam fechadas)
 - [x] **Ranking no Discord, atualizando sozinho** ✅ (no ar desde 27/11; configurado seguindo `supabase/functions/ranking-discord/LEIA-ME.md`): mensagem com 2 embeds (os 5 pódios e o campeão de cada personagem), as mesmas regras do app (conferido: campeões e pódios iguais); arquivos `sql/discord.sql`, `supabase/functions/ranking-discord/index.ts` e `sql/discord_agendar.sql`. Plano original:
   - Uma mensagem FIXA no canal, editada a cada atualização (nunca uma mensagem nova): ranking em embed, por exemplo "🥇 Ai · 1.203.651 · 7/7 dungeons"
   - Via webhook do canal (Editar canal → Integrações → Webhooks); o ID da mensagem fica guardado para editar sempre a mesma
@@ -234,6 +234,22 @@ Ideia de 27/11. Escolhidos: pódio grande que troca de categoria (A) com a lista
 - [x] **Personagens:** os 25 retratos (o escolhido em roxo; borda dourada onde o campeão é você) e o placar completo do escolhido: arte grande, campeão, e cada conta com Ataque Total (barra), Soma, Ataque, Ataque Especial, % Crítico e % Dano Crítico. Empate no Ataque Total: a Soma
 - [x] Banco: a função `ranking_da_guilda` só lê (como as da Guilda), exige login e não devolve username/e-mail
 - [x] Testes: `tests/test_ranking.py` e `tests/integracao/teste_ranking.py`
+
+### 20. Pet de Sistema de Recompensa no card ✅ (`sql/pet_recompensa.sql` aplicado em 01/12)
+Ideia de 01/12. Escolhida a **opção B** (faixa própria).
+- [x] Cada personagem tem ou não um pet do Sistema de Recompensa; quem tem diz a **temporada** (1 a 11, lista) e o **nome** (texto livre, até 30 letras). Os dois são obrigatórios com "Tem" marcado
+- [x] Banco: `user_characters.pet_recompensa` = "11|Bolinha" (vazio = não tem). Coluna opcional: sem o SQL o app funciona, só não grava. A Guilda já mostra o pet das outras contas (a `conta_da_guilda` devolve a linha inteira)
+- [x] Card (opção B): faixa entre os status e o progresso, com patinha verde-água, "PET DE RECOMPENSA", o nome e o chip "Temp. 11"; sem pet, a faixa apagada com "Não tem". Nome comprido termina em "…". O card ficou 56 px mais alto
+- [x] Edição rápida (`src/janela_pet.py`): clicar na faixa abre Tem/Não tem, a temporada e o nome; setas ‹ › trocam de personagem sem fechar; vale na hora no card; incompleto avisa e não fecha; fechar salva
+- [x] Janela do personagem: seção "Pet de Recompensa" com os mesmos campos (incompleto não deixa salvar)
+- [x] Testes: `tests/test_pet.py` e `tests/integracao/teste_pet.py` (precisa do SQL)
+- [x] `sql/pet_recompensa.sql` aplicado (01/12) e `teste_pet.py` passando no banco de verdade (grava, mostra na janela do personagem, "Não tem" grava vazio, restaura)
+
+### 21. Aba "Guia"
+Ideia de 01/12.
+- [ ] Nova aba "Guia" na barra do topo, ao lado de "Evolução", para ajudar a pessoa a evoluir: uma coleção de passo a passo
+- [ ] Cada etapa tem a confirmação de já feita ou não
+- [ ] Cada etapa tem um guia de como fazer
 
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua

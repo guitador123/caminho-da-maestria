@@ -40,7 +40,7 @@ from app_evolucao import EvolucaoMixin        # pagina "Evolucao semanal"
 from app_offline import OfflineMixin          # copia local e sincronia
 from app_paginas import PaginasMixin          # guias: Maestria/Guilda/Evolucao
 from rolagem import RolagemSuave              # roda do mouse suave
-from dados_app import STATUS_PERSONAGEM, _decimal
+from dados_app import COLUNA_PET, STATUS_PERSONAGEM, _decimal
 
 # constantes e helpers (reexportados: outros modulos e os testes importam
 # daqui, ex.: `from app_grandchase import FILTRO_VOID, _num`)
@@ -344,6 +344,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                                       or linha_geral.get("libertacao_nucleos")),
             "libertacao_epicos": _num(linha_geral.get("Libertação Épicos+")
                                       or linha_geral.get("libertacao_epicos")),
+            # pet do Sistema de Recompensa (20): '11|Bolinha' ou vazio
+            "pet": por_chave.get(coluna_banco(COLUNA_PET)) or "",
             "titulo": (linha_acess.get("Título")
                        or linha_acess.get("titulo") or ""),
             # as chaves sao NORMALIZADAS (via coluna_banco) para casar com a
@@ -428,7 +430,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     ao_abrir=self._abrir_personagem,
                     pasta_retratos=pasta, escala=escala,
                     ao_missao=self.alternar_missao_rapida,
-                    ao_cartas=self._abrir_cartas)
+                    ao_cartas=self._abrir_cartas,
+                    ao_pet=self._abrir_pet)
                 self.cards_personagem.append(card)
                 altura_linha = max(altura_linha, card.altura)
             y += altura_linha + gap
@@ -473,6 +476,24 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         except Exception as e:
             falha("[Cartas] abrir a edicao", e)
             self.status(f"Erro ao abrir as cartas de {nome}: {e}")
+            return None
+
+    def _abrir_pet(self, nome):
+        """Edicao rapida do pet do Sistema de Recompensa (20)."""
+        try:
+            from janela_pet import JanelaPet
+            atual = getattr(self, "_janela_pet", None)
+            if atual is not None and atual.winfo_exists():
+                # pet incompleto: fica no personagem atual ate completar
+                if atual.pet_valido():
+                    atual.mostrar(nome)
+                atual.lift()
+                return atual
+            self._janela_pet = JanelaPet(self, nome)
+            return self._janela_pet
+        except Exception as e:
+            falha("[Pet] abrir a edicao", e)
+            self.status(f"Erro ao abrir o pet de {nome}: {e}")
             return None
 
     def _atualizar_card(self, nome):
