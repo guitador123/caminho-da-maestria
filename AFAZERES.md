@@ -259,6 +259,7 @@ Ideia de 01/12.
 - [x] Acesso pelo 9º cartão da grade ("EVOLUÇÃO SEMANAL", mostra a variação do ataque médio); abre **sozinha no 1º login após o reset** destacando a semana que acabou (uma vez por conta: `user_profiles.resumo_visto`)
 - [x] Exportar: "Copiar imagem" (Ctrl+V no Discord) e "Salvar PNG": a página inteira é uma imagem, o que se vê é o que se compartilha
 - [x] Testes: `tests/test_historico.py` (cálculos, reset de quarta em UTC×Brasília, abre 1 vez) e `tests/integracao/teste_evolucao.py` (cartão, abrir sozinha, copiar, salvar, sem a tabela)
+- [x] **Destaque da semana (1.7.0):** abaixo dos 5 números, dois painéis com o retrato do personagem que **mais** evoluiu (verde) e do que **menos** evoluiu (vermelho) no Ataque Total, com a variação e o %. Só conta quem tem a semana anterior; com menos de 2 assim, não aparece. Empate: o mais forte fica com "mais", o mais fraco com "menos" (`historico.destaques_da_semana`)
 - [x] No caminho: as legendas "characters complete" (Despertar/Libertação) viraram "personagens concluídos"
 
 ### Pendência vista no caminho

@@ -193,3 +193,43 @@ def test_pagina_com_a_colecao_e_sem_ela():
 def test_eixo_curto(valor, esperado):
     import pagina_evolucao as p
     assert p.curto(valor) == esperado
+
+
+# ------------------------------- mais e menos evoluiu na semana --
+def test_destaques_mais_e_menos_evoluiu():
+    semanas = h.de_historico(HISTORICO + [
+        _linha("Ai", "2026-11-25", 700_000),
+        _linha("Ai", "2026-12-02", 700_000)])
+    mais, menos = h.destaques_da_semana(semanas)
+    assert (mais["nome"], mais["diferenca"]) == ("Elesis", 50_000)
+    assert mais["percentual"] == 10.0
+    assert (menos["nome"], menos["diferenca"]) == ("Ai", 0)
+
+
+def test_destaques_ignoram_quem_nao_tem_a_semana_anterior():
+    semanas = h.de_historico(HISTORICO + [_linha("Ai", "2026-12-02", 1)])
+    mais, menos = h.destaques_da_semana(semanas)
+    assert {mais["nome"], menos["nome"]} == {"Elesis", "Lire"}
+
+
+def test_destaques_sem_comparacao_nao_aparecem():
+    assert h.destaques_da_semana([]) is None
+    # so uma semana: ninguem tem a anterior
+    assert h.destaques_da_semana(h.de_historico(HISTORICO[:2])) is None
+    # so um personagem com as duas semanas
+    um = [_linha("Elesis", "2026-11-25", 1), _linha("Elesis", "2026-12-02", 2)]
+    assert h.destaques_da_semana(h.de_historico(um)) is None
+
+
+def test_destaques_no_empate_nunca_repetem_o_personagem():
+    linhas = [_linha(n, s, p) for n, p in (("A", 100), ("B", 200))
+              for s in ("2026-11-25", "2026-12-02")]
+    mais, menos = h.destaques_da_semana(h.de_historico(linhas))
+    assert (mais["nome"], menos["nome"]) == ("B", "A")
+
+
+def test_pagina_fica_mais_alta_com_os_destaques():
+    import pagina_evolucao as p
+    sem = p.montar(h.de_historico(HISTORICO[:2]), None)
+    com = p.montar(h.de_historico(HISTORICO), None)
+    assert com.height - sem.height >= p.ALTURA_DESTAQUE

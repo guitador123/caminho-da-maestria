@@ -298,6 +298,58 @@ def _cabecalho(img, titulo_semana, nick):
     return altura
 
 
+ALTURA_DESTAQUE = 150
+LADO_RETRATO = 104
+
+
+def _retrato(nome):
+    """O retrato do personagem (RGBA) ou None se nao houver."""
+    try:
+        from card_personagem import caminho_retrato, retrato_pronto
+        pasta = os.path.join(caminhos.assets_dir(), "assets", "personagens")
+        caminho = caminho_retrato(nome, pasta)
+        if caminho:
+            return retrato_pronto(caminho, LADO_RETRATO, LADO_RETRATO)
+    except Exception:
+        falha("[Evolucao] retrato do destaque")
+    return None
+
+
+def _destaques(img, y, destaques):
+    """Dois paineis: quem mais evoluiu (verde) e quem menos (vermelho)."""
+    meia = (LARGURA - 2 * MARGEM - VAO) / 2
+    for lado, (rotulo, cor, item) in enumerate([
+            ("MAIS EVOLUIU NA SEMANA", VERDE, destaques[0]),
+            ("MENOS EVOLUIU NA SEMANA", VERMELHO, destaques[1])]):
+        x = MARGEM + lado * (meia + VAO)
+        caixa = (x, y, x + meia, y + ALTURA_DESTAQUE)
+        img = _painel(img, caixa)
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle(caixa, radius=16, outline=cor, width=2)
+        # o retrato a esquerda (ou as iniciais num circulo)
+        rx, ry = x + 22, y + (ALTURA_DESTAQUE - LADO_RETRATO) / 2
+        retrato = _retrato(item["nome"])
+        if retrato is not None:
+            img.paste(retrato, (int(rx + (LADO_RETRATO - retrato.width) / 2),
+                                int(ry + (LADO_RETRATO - retrato.height) / 2)),
+                      retrato)
+            d = ImageDraw.Draw(img)
+        else:
+            d.ellipse((rx, ry, rx + LADO_RETRATO, ry + LADO_RETRATO),
+                      fill=GRADE)
+            _texto(d, (rx + LADO_RETRATO / 2, ry + LADO_RETRATO / 2),
+                   str(item["nome"])[:2], 30, TEXTO, "bold", ancora="mm")
+        tx = rx + LADO_RETRATO + 20
+        _texto(d, (tx, y + 22), rotulo, 12, cor, "bold")
+        _texto(d, (tx, y + 40), str(item["nome"]), 26, TEXTO, "bold")
+        _texto(d, (tx, y + 78), f"Ataque Total {numero(item['poder'])}", 13,
+               APAGADO)
+        texto = diferenca_texto(item["diferenca"], item["percentual"])
+        _texto(d, (tx, y + 100), texto, 22,
+               _cor_da_diferenca(item["diferenca"]), "bold")
+    return img
+
+
 def _indice_destaque(todas, destaque):
     if destaque is not None:
         for i, semana in enumerate(todas):
@@ -380,6 +432,12 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         _texto(d, (x + 22, y + 106), texto_dif, 12, _cor_da_diferenca(dif),
                "semi")
     y += altura_tile + VAO
+
+    # --- quem mais e quem menos evoluiu na semana em destaque -----------
+    destaques = h.destaques_da_semana(todas[:indice + 1])
+    if destaques:
+        img = _destaques(img, y, destaques)
+        y += ALTURA_DESTAQUE + VAO
 
     rotulos = [rotulo_semana(s) for s in todas]
 
