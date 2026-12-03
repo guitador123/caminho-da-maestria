@@ -125,8 +125,9 @@ export function tabelaDeCampeoes(porPersonagem, porId) {
     l[2].padStart(largura[2]), l[3].padStart(largura[3]),
   ].join(VAO).trimEnd();
   const topo = montar(cabecalho);
-  return "```\n" + [topo, "─".repeat(topo.length), ...linhas.map(montar)]
-    .join("\n") + "\n```";
+  // uma linha tracejada entre os personagens (a do cabecalho e cheia)
+  const corpo = linhas.map(montar).join("\n" + "-".repeat(topo.length) + "\n");
+  return "```\n" + [topo, "═".repeat(topo.length), corpo].join("\n") + "\n```";
 }
 
 /** A mensagem inteira (2 embeds), pronta para o webhook. */
@@ -135,11 +136,16 @@ export function montarMensagem(dados, agora = new Date()) {
   const personagens = dados?.personagens ?? [];
   const porId = Object.fromEntries(contas.map((c) => [c.user_id, c]));
 
-  const campos = CATEGORIAS.map(([chave, titulo]) => {
+  // 2 podios por linha (a 3a coluna espremia os nomes), com um respiro
+  // entre as linhas: um campo vazio que nao e "inline" quebra a linha
+  const RESPIRO = { name: "​", value: "​", inline: false };
+  const campos = [];
+  CATEGORIAS.forEach(([chave, titulo], i) => {
+    if (i > 0 && i % 2 === 0) campos.push(RESPIRO);
     const linhas = podio(contas, chave, personagens).slice(0, 3).map(
-      ([conta, n], i) =>
-        `${MEDALHAS[i]} **${limpo(nomeDaConta(conta))}** · ${textoDoValor(chave, n)}`);
-    return { name: titulo, value: linhas.join("\n") || "—", inline: true };
+      ([conta, n], j) =>
+        `${MEDALHAS[j]} **${limpo(nomeDaConta(conta))}** — ${textoDoValor(chave, n)}`);
+    campos.push({ name: titulo, value: linhas.join("\n") || "—", inline: true });
   });
 
   const tabela = tabelaDeCampeoes(campeoes(personagens), porId);
@@ -154,8 +160,8 @@ export function montarMensagem(dados, agora = new Date()) {
     embeds: [
       {
         title: "🏆 Ranking da Guilda",
-        description: `${contas.length} jogadores · todas as contas do app · ` +
-          "dungeons da semana atual",
+        description: `**${contas.length} jogadores** no app\n` +
+          "*As dungeons contam só a semana atual (zera na quarta).*\n​",
         color: ROXO,
         fields: campos,
       },
