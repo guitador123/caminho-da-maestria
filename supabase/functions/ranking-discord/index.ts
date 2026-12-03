@@ -97,6 +97,38 @@ export function textoDoValor(categoria, n) {
   return milhar(n);
 }
 
+// --- a tabela dos campeoes (bloco de codigo: tudo alinhado em colunas) --
+export const NICK_MAXIMO = 12;
+const VAO = " ".repeat(5);              // o espaco entre as colunas
+
+// no bloco de codigo nada e formatacao, mas a crase fecharia o bloco
+export const nickDaTabela = (conta) => {
+  const nick = nomeDaConta(conta).replace(/`/g, "'").replace(/\s+/g, " ");
+  return nick.length > NICK_MAXIMO ? nick.slice(0, NICK_MAXIMO - 1) + "…" : nick;
+};
+
+/** As 25 linhas em colunas: Personagem, Campeao, Ataque e Soma (os
+ *  numeros alinhados pela direita). Sem Soma (0.0) mostra "—". */
+export function tabelaDeCampeoes(porPersonagem, porId) {
+  const linhas = PERSONAGENS.map((nome) => {
+    const c = porPersonagem[nome];
+    if (!c) return [nome, "—", "—", "—"];
+    const soma = num(c.ataque) + num(c.ataque_especial) > 0
+      ? somaNoMilhar(c.ataque, c.ataque_especial) : "—";
+    return [nome, nickDaTabela(porId[c.user_id]), milhar(c.poder), soma];
+  });
+  const cabecalho = ["Personagem", "Campeão", "Ataque", "Soma"];
+  const largura = cabecalho.map((t, i) =>
+    Math.max(t.length, ...linhas.map((l) => l[i].length)));
+  const montar = (l) => [
+    l[0].padEnd(largura[0]), l[1].padEnd(largura[1]),
+    l[2].padStart(largura[2]), l[3].padStart(largura[3]),
+  ].join(VAO).trimEnd();
+  const topo = montar(cabecalho);
+  return "```\n" + [topo, "─".repeat(topo.length), ...linhas.map(montar)]
+    .join("\n") + "\n```";
+}
+
 /** A mensagem inteira (2 embeds), pronta para o webhook. */
 export function montarMensagem(dados, agora = new Date()) {
   const contas = dados?.contas ?? [];
@@ -110,12 +142,7 @@ export function montarMensagem(dados, agora = new Date()) {
     return { name: titulo, value: linhas.join("\n") || "—", inline: true };
   });
 
-  const linhas = PERSONAGENS.map((nome) => {
-    const c = campeoes(personagens)[nome];
-    if (!c) return `**${nome}** · —`;
-    const dono = limpo(nomeDaConta(porId[c.user_id]));
-    return `**${nome}** · 👑 ${dono} · ⚡ ${milhar(c.poder)} · ${somaNoMilhar(c.ataque, c.ataque_especial)}`;
-  });
+  const tabela = tabelaDeCampeoes(campeoes(personagens), porId);
 
   const hora = agora.toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit",
@@ -134,7 +161,7 @@ export function montarMensagem(dados, agora = new Date()) {
       },
       {
         title: "👑 Campeões por personagem",
-        description: linhas.join("\n"),
+        description: tabela,
         color: DOURADO,
         footer: { text: `Atualiza sozinho a cada 5 min · última: ${hora}` },
         timestamp: agora.toISOString(),

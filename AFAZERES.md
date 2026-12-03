@@ -251,6 +251,17 @@ Ideia de 01/12.
 - [ ] Cada etapa tem a confirmação de já feita ou não
 - [ ] Cada etapa tem um guia de como fazer
 
+### 22. Transmissão de tela no app
+Ideia de 03/12. Para análise de conta e para ajudar os membros da Guilda, ao vivo, sem sair do app.
+- [ ] Teste pequeno antes: transmitir a janela do Grand Chase entre 2 PCs (redes diferentes) e medir o processador, a qualidade e o atraso. Conferir se o jogo não bloqueia a captura
+- [ ] Captura só da janela do jogo (`dxcam`/`mss`), 720p a 30 fps
+- [ ] Vídeo em tempo real pelo LiveKit Cloud (plano gratuito, SDK de Python), que repassa para vários espectadores; o Supabase Realtime avisa quem está ao vivo
+- [ ] Guilda: selo "AO VIVO" na conta de quem está transmitindo e um botão "Assistir"
+- [ ] Janela de quem assiste: o vídeo, quem mais está assistindo e um chat curto
+- [ ] Quem transmite: começar/parar, pausar a imagem (para esconder algo), qualidade (720p/480p) e ver quem está assistindo
+- [ ] Só membros da mesma guilda podem assistir
+- [ ] Peso estimado: +50 a 100 MB no instalador, 10 a 25% do processador transmitindo em 720p, 2 a 4 Mbps de upload
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login
