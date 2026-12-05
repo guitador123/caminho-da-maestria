@@ -205,6 +205,19 @@ def main(argv):
             falhas.append("a seta ‹ nao voltou para Cartas e pedras")
         else:
             print("   OK")
+
+        print("7b) clicar na etiqueta troca a vista (ida e volta)")
+        _clicar(app, f"{card.tag}_etiqueta")
+        card = _card(app, nome)
+        ida = card.vista_void
+        _clicar(app, f"{card.tag}_etiqueta")
+        card = _card(app, nome)
+        if ida != "propriedades" or card.vista_void != "cartas":
+            falhas.append(f"etiqueta: {ida} -> {card.vista_void}")
+        elif _janelas(app, JanelaPersonagem):
+            falhas.append("a etiqueta abriu a edicao do personagem")
+        else:
+            print("   OK")
     finally:
         for j in (_janelas(app, JanelaPropriedades)
                   + _janelas(app, JanelaPersonagem)):

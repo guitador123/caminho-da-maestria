@@ -267,3 +267,62 @@ def test_edicao_rapida_grava_avisa_e_trava_slot_incompleto(raiz):
             janela.destroy()
         except Exception:
             pass
+
+
+def test_etiqueta_diz_a_vista(raiz):
+    import tkinter as tk
+    from card_personagem import CardPersonagem
+    canvas = tk.Canvas(raiz)
+    try:
+        card = _card(canvas)
+
+        def etiqueta():
+            return [canvas.itemcget(i, "text")
+                    for i in canvas.find_withtag(f"{card.tag}_etiqueta")
+                    if canvas.type(i) == "text"]
+        assert etiqueta() == ["CARTAS · PEDRAS"]
+        card.trocar_vista(1)
+        raiz.update()
+        assert etiqueta() == ["PROPRIEDADES"]
+    finally:
+        CardPersonagem._vistas.pop(DADOS["nome"], None)
+        canvas.destroy()
+
+
+def test_barra_do_rodape_mostra_o_destino_e_a_etiqueta_troca(raiz):
+    import tkinter as tk
+    from card_personagem import CardPersonagem
+    canvas = tk.Canvas(raiz)
+    try:
+        card = _card(canvas)
+
+        def textos(sufixo):
+            return [canvas.itemcget(i, "text")
+                    for i in canvas.find_withtag(f"{card.tag}_{sufixo}")
+                    if canvas.type(i) == "text"]
+        assert "VER PROPRIEDADES" in textos("vista_1")
+        assert textos("vista_0") == ["‹"]
+        # a barra fica abaixo da ultima peca e dentro do painel
+        ultima = canvas.bbox(*canvas.find_withtag(f"{card.tag}_pedra_arma"))
+        barra = canvas.bbox(*canvas.find_withtag(f"{card.tag}_vista_1"))
+        assert barra[1] > ultima[3]
+        card.trocar_vista(1)
+        raiz.update()
+        assert "VER CARTAS · PEDRAS" in textos("vista_1")
+    finally:
+        CardPersonagem._vistas.pop(DADOS["nome"], None)
+        canvas.destroy()
+
+
+def test_etiqueta_responde_ao_clique(raiz):
+    import tkinter as tk
+    from card_personagem import CardPersonagem
+    canvas = tk.Canvas(raiz)
+    try:
+        card = _card(canvas)
+        assert canvas.tag_bind(f"{card.tag}_etiqueta", "<Button-1>")
+        assert canvas.tag_bind(f"{card.tag}_vista_0", "<Button-1>")
+        assert canvas.tag_bind(f"{card.tag}_vista_1", "<Button-1>")
+    finally:
+        CardPersonagem._vistas.pop(DADOS["nome"], None)
+        canvas.destroy()

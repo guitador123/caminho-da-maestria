@@ -201,7 +201,10 @@ def test_card_redesenhado_cresce_e_o_rodape_fica_dentro(raiz):
             "anel": "Anel do Ciclo Infinito", "brinco": "Brinco do Piu Piu",
             "piercing": "Piercing do Piu Piu", "tornozeleira": "Apocalipse",
             "colar": "Outro"}})
-        assert card.altura > antes
+        # (com o respiro do painel Void ele ja pode ser o mais alto: o card
+        # nao encolhe, e o que importa e o rodape dentro do fundo)
+        assert card.altura >= antes
+        assert card.altura == card._calcular_altura()
         fundo = canvas.bbox(card._itens[0])           # a imagem do cartao
         mais_baixo = max(canvas.bbox(i)[3] for i in card._itens)
         assert mais_baixo <= fundo[3]

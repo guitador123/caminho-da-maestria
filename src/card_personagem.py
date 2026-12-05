@@ -47,7 +47,7 @@ CORES = {
     "chip_violeta": "#6d28d9",
 }
 
-LARGURA = 340            # largura base (design 1152)
+LARGURA = 360            # largura base (design 1152); +20 no painel Void
 MARGEM = 16
 ALTURA_CABECALHO = 150
 # Area FIXA do retrato no cabecalho: assim o texto (eyebrow, titulo,
@@ -57,10 +57,14 @@ RETRATO_LARGURA = 112
 RETRATO_TOPO = 46
 ESCALA_MAX = 1.6         # no QHD (2560)
 # onde comeca o nome das pecas do Void (antes dele: check + chip da pedra)
-X_NOME_PECA = 61
+X_NOME_PECA = 66
 # Altura do card no design (escala 1.0). O app usa isso para escolher a
 # escala do card conforme a resolucao (para o card caber inteiro na tela).
-ALTURA_CARD_BASE = 1070       # +64 da faixa de status (15.1), +56 do pet (20)
+ALTURA_CARD_BASE = 1168       # +64 da faixa de status (15.1), +56 do pet (20),
+                              # +48 do respiro, +18 da etiqueta e +32 da
+                              # barra de vista do Void
+# respiro entre as linhas do painel Void (o chip da pedra nao encosta)
+RESPIRO_PECA = 4
 # a faixa do pet (20), entre os status e o progresso
 COR_PET = "#5eead4"             # a patinha (verde-agua)
 COR_PET_CHIP = ("#0f766e", "#ecfeff")
@@ -124,6 +128,8 @@ CORES_RARIDADE = {
 }
 # as 2 vistas do painel "Equipamentos Void" (as setas trocam)
 VISTAS_VOID = ["cartas", "propriedades"]
+TITULOS_VISTA = {"cartas": "CARTAS · PEDRAS",
+                 "propriedades": "PROPRIEDADES"}
 
 # Regras de cor dos acessórios (definidas pelo usuario em 14/11).
 # A busca e por trecho do TEXTO (sem acento e minusculo) e a PRIMEIRA regra que
@@ -693,10 +699,16 @@ class CardPersonagem:
         # --- equipamentos ---
         L["eq_titulo_y"] = 10
         L["eq_sub_y"] = 10 + alt(11, "bold") + 2
-        L["eq_pecas_y"] = L["eq_sub_y"] + alt(11, "bold") + 6
-        L["peca_passo"] = max(alt(9), alt(10, "bold"))
-        L["eq_pecas_h"] = (L["eq_pecas_y"] + len(PECAS_VOID) * L["peca_passo"]
-                           + 10)
+        # a etiqueta da vista (Cartas e pedras epicas / Propriedades)
+        L["eq_vista_y"] = L["eq_sub_y"] + alt(11, "bold") + 5
+        L["eq_vista_h"] = max(15, alt(8, "bold") + 4)
+        L["eq_pecas_y"] = L["eq_vista_y"] + L["eq_vista_h"] + 6
+        L["peca_passo"] = max(alt(9), alt(10, "bold")) + RESPIRO_PECA
+        # a barra que troca a vista, no rodape do painel
+        L["eq_barra_y"] = (L["eq_pecas_y"] + len(PECAS_VOID) * L["peca_passo"]
+                           + 6)
+        L["eq_barra_h"] = max(26, alt(8, "bold") + 10)
+        L["eq_pecas_h"] = L["eq_barra_y"] + L["eq_barra_h"] + 10
         L["acc_rotulo_y"] = 30
         L["acc_rotulo_h"] = alt(9)
         L["acc_valor_h"] = 2 * alt(9, "bold") + 8
@@ -1147,7 +1159,7 @@ class CardPersonagem:
         pecas = dados.get("pecas") or {}
         acessorios = dados.get("acessorios") or {}
 
-        largura_esq = 164
+        largura_esq = 184
         largura_dir = LARGURA - MARGEM * 2 - largura_esq - 10
         altura = lay["eq_h"]
         y = lay["eq_y"]
@@ -1178,17 +1190,18 @@ class CardPersonagem:
         self.create_text(x + 38 + self._largura_design("VOID", 11) + 7,
                          y + lay["eq_sub_y"] + 1, text=contagem,
                          font=self.f(9), fill=CORES["fraco"], anchor="nw")
-        self._desenhar_setas_vista(x + largura_esq - 10, y + lay["eq_sub_y"],
-                                   propriedades)
+        self._desenhar_etiqueta_vista(x + 14, y + lay["eq_vista_y"],
+                                      lay["eq_vista_h"], propriedades)
         for indice, (chave, rotulo) in enumerate(PECAS_VOID):
             ok = _verdadeiro(pecas.get(chave))
             py = y + lay["eq_pecas_y"] + indice * lay["peca_passo"]
+            ty = py + RESPIRO_PECA / 2      # o texto no meio da linha
             # tem -> check verde | nao tem -> X vermelho
-            self.create_text(x + 14, py, text="\u2713" if ok else "\u2717",
+            self.create_text(x + 14, ty, text="\u2713" if ok else "\u2717",
                              font=self.f(10, "bold"),
                              fill=CORES["verde"] if ok else "#fb7185",
                              anchor="nw")
-            self.create_text(x + (30 if propriedades else X_NOME_PECA), py,
+            self.create_text(x + (30 if propriedades else X_NOME_PECA), ty,
                              text=rotulo, font=self.f(9),
                              fill=CORES["texto"] if ok else CORES["fraco"],
                              anchor="nw")
@@ -1199,6 +1212,9 @@ class CardPersonagem:
             elif chave in PECAS_COM_CARTAS:
                 self._desenhar_cartas(chave, x, py, largura_esq,
                                       lay["peca_passo"], pecas)
+        self._desenhar_barra_vista(x + 12, y + lay["eq_barra_y"],
+                                   largura_esq - 24, lay["eq_barra_h"],
+                                   propriedades)
 
         # --- acessorios ---
         x2 = x + largura_esq + 10
@@ -1249,34 +1265,62 @@ class CardPersonagem:
             self.canvas.tag_bind(self.tag_seta, "<Leave>",
                                  lambda e: self.canvas.configure(cursor=""))
 
-    def _desenhar_setas_vista(self, direita, y, propriedades):
-        """As setas ‹ › (alinhadas a direita em `direita`) que trocam a
-        vista do painel entre Cartas e pedras e Propriedades."""
-        lado, vao = 15, 3
-        altura = self._alt(11, "bold")
-        dica = ("Propriedades \u00b7 as setas voltam para Cartas e pedras"
+    def _desenhar_etiqueta_vista(self, x, y, altura, propriedades):
+        """A etiqueta que diz qual vista o painel do Void esta mostrando.
+        Clicar nela tambem troca a vista."""
+        texto = TITULOS_VISTA["propriedades" if propriedades else "cartas"]
+        largura = self._largura_design(texto, 8) + 16
+        tag = f"{self.tag}_etiqueta"
+        self.create_image(x, y, anchor="nw", tags=(tag,),
+                          image=self._img(f"etiqueta_{texto}", self._painel(
+                              "#2a2440", largura, altura, raio=7)))
+        self.create_text(x + largura / 2, y + altura / 2, text=texto,
+                         font=self.f(8, "bold"), fill=CORES["roxo"],
+                         anchor="center", tags=(tag,))
+        self._ligar_troca_vista(tag, 1, propriedades, y + altura + 4)
+
+    def _desenhar_barra_vista(self, x, y, largura, altura, propriedades):
+        """A barra do rodape do painel do Void: ‹ VER ... ›, com o
+        nome da vista que o clique abre. O ‹ volta (tag _vista_0); o
+        resto da barra avanca (tag _vista_1)."""
+        destino = TITULOS_VISTA["cartas" if propriedades else "propriedades"]
+        avancar, voltar = f"{self.tag}_vista_1", f"{self.tag}_vista_0"
+        self.create_image(x, y, anchor="nw", tags=(avancar,),
+                          image=self._img("barra_vista", self._painel(
+                              "#3b2f6b", largura, altura, raio=8,
+                              borda=CORES["roxo_forte"])))
+        self.create_text(x + largura / 2, y + altura / 2,
+                         text=f"VER {destino}", font=self.f(8, "bold"),
+                         fill="#ffffff", anchor="center", tags=(avancar,))
+        self.create_text(x + largura - 12, y + altura / 2 - 2, text="›",
+                         font=self.f(16, "bold"), fill="#ffffff",
+                         anchor="center", tags=(avancar,))
+        # a ponta do ‹: area transparente por cima da barra
+        lado = 26
+        area = Image.new("RGBA", (max(1, int(lado * self.s)),
+                                  max(1, int(altura * self.s))), (0, 0, 0, 0))
+        self.create_image(x, y, anchor="nw", tags=(voltar,),
+                          image=self._img("area_vista_0", area))
+        self.create_text(x + 12, y + altura / 2 - 2, text="‹",
+                         font=self.f(16, "bold"), fill="#ffffff",
+                         anchor="center", tags=(voltar,))
+        self._ligar_troca_vista(avancar, 1, propriedades, y + altura + 4)
+        self._ligar_troca_vista(voltar, -1, propriedades, y + altura + 4)
+
+    def _ligar_troca_vista(self, tag, passo, propriedades, y_balao):
+        dica = ("Propriedades · clique para voltar a Cartas e pedras"
                 if propriedades else
-                "Cartas e pedras \u00b7 as setas mostram as Propriedades")
-        for indice, (texto, passo) in enumerate((("\u2039", -1),
-                                                  ("\u203a", 1))):
-            bx = direita - (2 - indice) * lado - (1 - indice) * vao
-            tag = f"{self.tag}_vista_{indice}"
-            self.create_image(bx, y, anchor="nw", tags=(tag,),
-                              image=self._img(f"vista_{indice}", self._painel(
-                                  "#2a2440", lado, altura, raio=5)))
-            self.create_text(bx + lado / 2, y + altura / 2 - 1, text=texto,
-                             font=self.f(11, "bold"), fill=CORES["roxo"],
-                             anchor="center", tags=(tag,))
-            self.canvas.tag_bind(tag, "<Button-1>",
-                                 lambda e, p=passo: self.trocar_vista(p))
-            self.canvas.tag_bind(
-                tag, "<Enter>",
-                lambda e, bx=bx: (
-                    self.canvas.configure(cursor="hand2"),
-                    self._mostrar_balao(MARGEM + 6, y + altura + 4, "VISTA",
-                                        [dica], borda=CORES["roxo"])))
-            self.canvas.tag_bind(tag, "<Leave>",
-                                 lambda e: self._esconder_titulos())
+                "Cartas e pedras · clique para ver as Propriedades")
+        self.canvas.tag_bind(tag, "<Button-1>",
+                             lambda e, p=passo: self.trocar_vista(p))
+        self.canvas.tag_bind(
+            tag, "<Enter>",
+            lambda e: (self.canvas.configure(cursor="hand2"),
+                       self._mostrar_balao(MARGEM + 6, y_balao, "VISTA",
+                                           [dica], borda=CORES["roxo"])))
+        self.canvas.tag_bind(tag, "<Leave>",
+                             lambda e: (self.canvas.configure(cursor=""),
+                                        self._esconder_titulos()))
 
     def _desenhar_propriedades(self, peca, x, py, largura, passo, pecas):
         """Os 5 quadradinhos das propriedades da peca (23), na cor da
@@ -1391,7 +1435,7 @@ class CardPersonagem:
             borda = None
         else:
             fundo, borda, cor = CORES["painel"], CORES["fraco"], CORES["fraco"]
-        largura, altura = X_NOME_PECA - 32, max(12, passo - 3)
+        largura, altura = X_NOME_PECA - 36, max(12, passo - 3 - RESPIRO_PECA)
         topo = py + (passo - altura) / 2 - 1
         tag = f"{self.tag}_pedra_{peca}"
         self.create_image(x + 30, topo, anchor="nw", tags=(tag, tag_linha),
