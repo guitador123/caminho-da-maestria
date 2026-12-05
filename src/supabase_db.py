@@ -119,7 +119,13 @@ EXTRAS_OPCIONAIS = {
                    "cartas_elmo",
                    # a pedra de cada equipamento (16, sql/pedras_void.sql)
                    "pedra_arma", "pedra_luvas", "pedra_cota", "pedra_botas",
-                   "pedra_capa", "pedra_calca", "pedra_elmo"},
+                   "pedra_capa", "pedra_calca", "pedra_elmo",
+                   # as 5 propriedades de cada peca (23,
+                   # sql/propriedades_void.sql)
+                   "prop_arma", "prop_luvas", "prop_cota", "prop_botas",
+                   "prop_capa", "prop_calca", "prop_elmo", "prop_escudos",
+                   "prop_asas", "prop_facas", "prop_mascara",
+                   "prop_diadema"},
 }
 
 # Colunas OPCIONAIS do user_profiles (perfil do usuario).

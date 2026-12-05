@@ -611,7 +611,8 @@ class PaginaConta(_PerfilMixin, PaginaBase):
                 self, x0 + coluna * (largura_card + gap), y,
                 self.app._dados_personagem(nome_p, self.abas),
                 ao_abrir=None, pasta_retratos=pasta, escala=escala,
-                ao_missao=None, ao_cartas=None)
+                ao_missao=None, ao_cartas=None,
+                ao_vista=lambda _nome: self.barra.fixar())
             self._cards.append(card)
             altura_linha = max(altura_linha, card.altura)
         return y + altura_linha + lay.f(40)
