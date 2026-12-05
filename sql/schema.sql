@@ -307,6 +307,18 @@ create table if not exists public.user_pecas_void (
   pedra_capa text default '',
   pedra_calca text default '',
   pedra_elmo text default '',
+  prop_arma text default '',
+  prop_luvas text default '',
+  prop_cota text default '',
+  prop_botas text default '',
+  prop_capa text default '',
+  prop_calca text default '',
+  prop_elmo text default '',
+  prop_escudos text default '',
+  prop_asas text default '',
+  prop_facas text default '',
+  prop_mascara text default '',
+  prop_diadema text default '',
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
   constraint user_pecas_void_pkey PRIMARY KEY (id)
 );

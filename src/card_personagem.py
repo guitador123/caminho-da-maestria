@@ -20,7 +20,11 @@ from dados_app import (abreviar_ataque, formatar_percentual, soma_no_milhar,
                        ler_titulos, ler_cartas, estado_da_carta,
                        coluna_cartas, PECAS_COM_CARTAS, SLOTS_CARTAS,
                        coluna_pedra, ler_pedra, cor_da_pedra, status_forte,
-                       ler_pet)
+                       ler_pet, coluna_propriedades, ler_propriedades,
+                       raridade_da_propriedade, recomendada,
+                       recomendadas_na_peca, formatar_propriedade,
+                       NOMES_PROPRIEDADES, NOMES_RARIDADES,
+                       PECAS_COM_PROPRIEDADES, SLOTS_PROPRIEDADES)
 
 # --------------------------------------------------------------------- cores
 CORES = {
@@ -109,6 +113,17 @@ CORES_PEDRA = {
     "verde": ("#16a34a", "#ffffff"),        # +11 a +16
     "cinza": ("#4b5563", "#e5e7eb"),        # +0 a +10
 }
+
+# Cor da raridade das propriedades do Void (23, regra do usuario de 05/12)
+CORES_RARIDADE = {
+    "comum": "#e5e7eb",         # branco/cinza
+    "raro": "#3b82f6",          # azul
+    "epico": "#f5c451",         # amarelo/dourado
+    "lendario": "#a855f7",      # roxo
+    "ancestral": "#ef4444",     # vermelho
+}
+# as 2 vistas do painel "Equipamentos Void" (as setas trocam)
+VISTAS_VOID = ["cartas", "propriedades"]
 
 # Regras de cor dos acessórios (definidas pelo usuario em 14/11).
 # A busca e por trecho do TEXTO (sem acento e minusculo) e a PRIMEIRA regra que
@@ -281,9 +296,13 @@ class CardPersonagem:
     """Card de um personagem (como no mockup, no tema escuro do app)."""
 
     _contador = 0
+    # a vista do painel "Equipamentos Void" de cada personagem (23): fica
+    # guardada aqui para o card redesenhado (e o refeito) nao voltar
+    _vistas = {}
 
     def __init__(self, canvas, x, y, dados, ao_abrir=None, pasta_retratos=None,
-                 escala=1.0, ao_missao=None, ao_cartas=None, ao_pet=None):
+                 escala=1.0, ao_missao=None, ao_cartas=None, ao_pet=None,
+                 ao_propriedades=None, ao_vista=None):
         self.canvas = canvas
         self.x0 = x
         self.y0 = y
@@ -296,6 +315,10 @@ class CardPersonagem:
         self.ao_cartas = ao_cartas
         # callback do pet do Sistema de Recompensa (20): (nome)
         self.ao_pet = ao_pet
+        # propriedades do Void (23): (nome, peca); e o aviso de que a
+        # vista trocou (o app poe a barra de guias de volta no topo)
+        self.ao_propriedades = ao_propriedades
+        self.ao_vista = ao_vista
         # o clique numa peca com cartas NAO abre a edicao do personagem
         # (o Tk chama os handlers de TODAS as tags do item)
         self._clique_tratado = False
@@ -386,6 +409,42 @@ class CardPersonagem:
         self._clique_tratado = True
         if self.ao_cartas:
             self.ao_cartas(self.dados.get("nome"), peca)
+
+    @property
+    def vista_void(self):
+        """'cartas' (Cartas e pedras) ou 'propriedades'."""
+        vista = CardPersonagem._vistas.get(str(self.dados.get("nome")))
+        return vista if vista in VISTAS_VOID else VISTAS_VOID[0]
+
+    def trocar_vista(self, passo=1):
+        """As setas do painel do Void: troca a vista e redesenha o card
+        (a altura nao muda, entao a grade nao mexe)."""
+        self._clique_tratado = True
+        indice = VISTAS_VOID.index(self.vista_void)
+        CardPersonagem._vistas[str(self.dados.get("nome"))] = \
+            VISTAS_VOID[(indice + passo) % len(VISTAS_VOID)]
+        # redesenha DEPOIS do clique: apagar o item no meio do evento
+        # impedia o handler do card de rodar (e o proximo clique no card
+        # seria ignorado)
+        self.canvas.after_idle(self._redesenhar_vista)
+
+    def _redesenhar_vista(self):
+        try:
+            self.atualizar()
+        except tk.TclError:
+            return                        # janela ja fechada
+        if self.ao_vista:
+            try:
+                self.ao_vista(self.dados.get("nome"))
+            except Exception as erro:
+                falha("[Card] avisar a troca de vista", erro)
+
+    def _clicar_propriedades(self, peca):
+        """Clique numa peca na vista Propriedades: abre a edicao rapida
+        delas (e nao a do personagem)."""
+        self._clique_tratado = True
+        if self.ao_propriedades:
+            self.ao_propriedades(self.dados.get("nome"), peca)
 
     def _clicar_pet(self):
         """Clique na faixa do pet: abre a edicao rapida dele (e nao a do
@@ -817,7 +876,7 @@ class CardPersonagem:
         self._mostrar_balao(MARGEM, lay["titulo_y"] + lay["titulo_h"] + 4,
                             f"T\u00cdTULOS ({len(titulos)})", titulos)
 
-    def _mostrar_balao(self, x, y, cabecalho, linhas, borda=None):
+    def _mostrar_balao(self, x, y, cabecalho, linhas, borda=None, cores=None):
         """Balao (em unidades de DESIGN, a partir de x, y) com um cabecalho
         pequeno e as linhas (a 1a em dourado). Fica por cima de tudo e nao
         passa da borda direita do card."""
@@ -845,7 +904,9 @@ class CardPersonagem:
                 self.x0 + (x + 12) * self.s,
                 self.y0 + (y + 8 + alto_cabecalho + indice * passo) * self.s,
                 text=texto, font=self.f(10, "bold"),
-                fill=CORES["dourado"] if indice == 0 else CORES["texto"],
+                fill=(cores[indice] if cores and indice < len(cores)
+                      else CORES["dourado"] if indice == 0
+                      else CORES["texto"]),
                 anchor="nw", tags=(tag,))
         self.canvas.tag_raise(tag)
 
@@ -1102,10 +1163,23 @@ class CardPersonagem:
                          font=self.f(11, "bold"), fill=CORES["suave"], anchor="nw")
         self.create_text(x + 38, y + lay["eq_sub_y"], text="VOID",
                          font=self.f(11, "bold"), fill=CORES["suave"], anchor="nw")
-        completos = sum(1 for chave, _ in PECAS_VOID if _verdadeiro(pecas.get(chave)))
-        self.create_text(x + largura_esq - 14, y + lay["eq_sub_y"],
-                         text=f"{completos}/{len(PECAS_VOID)} pe\u00e7as",
-                         font=self.f(10), fill=CORES["fraco"], anchor="ne")
+        propriedades = self.vista_void == "propriedades"
+        if propriedades:
+            # quantas recomendadas, de 5 por peca
+            feitas = sum(recomendadas_na_peca(ler_propriedades(
+                pecas.get(normalizar(coluna_propriedades(p))), p))
+                for p in PECAS_COM_PROPRIEDADES)
+            contagem = (f"{feitas}/"
+                        f"{len(PECAS_COM_PROPRIEDADES) * SLOTS_PROPRIEDADES}")
+        else:
+            completos = sum(1 for chave, _ in PECAS_VOID
+                            if _verdadeiro(pecas.get(chave)))
+            contagem = f"{completos}/{len(PECAS_VOID)}"
+        self.create_text(x + 38 + self._largura_design("VOID", 11) + 7,
+                         y + lay["eq_sub_y"] + 1, text=contagem,
+                         font=self.f(9), fill=CORES["fraco"], anchor="nw")
+        self._desenhar_setas_vista(x + largura_esq - 10, y + lay["eq_sub_y"],
+                                   propriedades)
         for indice, (chave, rotulo) in enumerate(PECAS_VOID):
             ok = _verdadeiro(pecas.get(chave))
             py = y + lay["eq_pecas_y"] + indice * lay["peca_passo"]
@@ -1114,10 +1188,15 @@ class CardPersonagem:
                              font=self.f(10, "bold"),
                              fill=CORES["verde"] if ok else "#fb7185",
                              anchor="nw")
-            self.create_text(x + X_NOME_PECA, py, text=rotulo, font=self.f(9),
+            self.create_text(x + (30 if propriedades else X_NOME_PECA), py,
+                             text=rotulo, font=self.f(9),
                              fill=CORES["texto"] if ok else CORES["fraco"],
                              anchor="nw")
-            if chave in PECAS_COM_CARTAS:
+            if propriedades:
+                if chave in PECAS_COM_PROPRIEDADES:
+                    self._desenhar_propriedades(chave, x, py, largura_esq,
+                                                lay["peca_passo"], pecas)
+            elif chave in PECAS_COM_CARTAS:
                 self._desenhar_cartas(chave, x, py, largura_esq,
                                       lay["peca_passo"], pecas)
 
@@ -1169,6 +1248,98 @@ class CardPersonagem:
                                  lambda e: self.canvas.configure(cursor="hand2"))
             self.canvas.tag_bind(self.tag_seta, "<Leave>",
                                  lambda e: self.canvas.configure(cursor=""))
+
+    def _desenhar_setas_vista(self, direita, y, propriedades):
+        """As setas ‹ › (alinhadas a direita em `direita`) que trocam a
+        vista do painel entre Cartas e pedras e Propriedades."""
+        lado, vao = 15, 3
+        altura = self._alt(11, "bold")
+        dica = ("Propriedades \u00b7 as setas voltam para Cartas e pedras"
+                if propriedades else
+                "Cartas e pedras \u00b7 as setas mostram as Propriedades")
+        for indice, (texto, passo) in enumerate((("\u2039", -1),
+                                                  ("\u203a", 1))):
+            bx = direita - (2 - indice) * lado - (1 - indice) * vao
+            tag = f"{self.tag}_vista_{indice}"
+            self.create_image(bx, y, anchor="nw", tags=(tag,),
+                              image=self._img(f"vista_{indice}", self._painel(
+                                  "#2a2440", lado, altura, raio=5)))
+            self.create_text(bx + lado / 2, y + altura / 2 - 1, text=texto,
+                             font=self.f(11, "bold"), fill=CORES["roxo"],
+                             anchor="center", tags=(tag,))
+            self.canvas.tag_bind(tag, "<Button-1>",
+                                 lambda e, p=passo: self.trocar_vista(p))
+            self.canvas.tag_bind(
+                tag, "<Enter>",
+                lambda e, bx=bx: (
+                    self.canvas.configure(cursor="hand2"),
+                    self._mostrar_balao(MARGEM + 6, y + altura + 4, "VISTA",
+                                        [dica], borda=CORES["roxo"])))
+            self.canvas.tag_bind(tag, "<Leave>",
+                                 lambda e: self._esconder_titulos())
+
+    def _desenhar_propriedades(self, peca, x, py, largura, passo, pecas):
+        """Os 5 quadradinhos das propriedades da peca (23), na cor da
+        RARIDADE, com a bolinha branca (como na pedra) quando a
+        propriedade e recomendada; vazado = slot vazio. Passar o mouse
+        mostra a lista; clicar abre a edicao rapida."""
+        slots = ler_propriedades(
+            pecas.get(normalizar(coluna_propriedades(peca))), peca)
+        lado, vao = 9, 4
+        topo = py + (passo - lado) / 2
+        inicio = (x + largura - 12 - SLOTS_PROPRIEDADES * lado
+                  - (SLOTS_PROPRIEDADES - 1) * vao)
+        tag = f"{self.tag}_prop_{peca}"
+        # area da linha inteira: uma imagem transparente (por baixo dos
+        # quadradinhos, para o pontinho ficar visivel)
+        area = Image.new("RGBA", (max(1, int((largura - 12) * self.s)),
+                                  max(1, int(passo * self.s))), (0, 0, 0, 0))
+        self.create_image(x + 6, py - 1, anchor="nw", tags=(tag,),
+                          image=self._img(f"area_prop_{peca}", area))
+        linhas, cores = [], []
+        for indice, slot in enumerate(slots):
+            qx = inicio + indice * (lado + vao)
+            if slot is None:
+                cor, borda = CORES["painel"], CORES["fraco"]
+            else:
+                chave, valor = slot
+                raridade = raridade_da_propriedade(chave, valor, peca)
+                cor = borda = CORES_RARIDADE[raridade]
+                texto = (f"{NOMES_PROPRIEDADES[chave]} +"
+                         f"{formatar_propriedade(chave, valor)}  \u00b7  "
+                         f"{NOMES_RARIDADES[raridade]}")
+                if not recomendada(chave):
+                    texto += " \u00b7 n\u00e3o recomendada"
+                linhas.append(texto)
+                cores.append(cor)
+            self.create_image(qx, topo, anchor="nw", tags=(tag,),
+                              image=self._img(
+                                  f"prop_{peca}_{indice}",
+                                  self._painel(cor, lado, lado, raio=2,
+                                               borda=borda)))
+            if slot is not None and recomendada(slot[0]):
+                raio = 2.5
+                cx, cy = qx + lado - 1, topo + 1
+                self.create_oval(cx - raio, cy - raio, cx + raio, cy + raio,
+                                 fill="#ffffff", outline=CORES["fundo"],
+                                 width=max(1, round(self.s)), tags=(tag,))
+        if not linhas:
+            linhas = ["Nenhuma propriedade informada"]
+            cores = [CORES["suave"]]
+        nome = dict(PECAS_VOID).get(peca, peca)
+        recomendadas = recomendadas_na_peca(slots)
+        self.canvas.tag_bind(
+            tag, "<Enter>",
+            lambda e: (self.canvas.configure(
+                           cursor="hand2" if self.ao_propriedades else ""),
+                       self._mostrar_balao(
+                           x + 6, py + passo + 2,
+                           f"PROPRIEDADES \u00b7 {nome.upper()} \u00b7 "
+                           f"{recomendadas}/5 recomendadas",
+                           linhas, borda=CORES["roxo"], cores=cores)))
+        self.canvas.tag_bind(tag, "<Leave>", lambda e: self._esconder_titulos())
+        self.canvas.tag_bind(tag, "<Button-1>",
+                             lambda e, p=peca: self._clicar_propriedades(p))
 
     def _desenhar_cartas(self, peca, x, py, largura, passo, pecas):
         """Os 4 quadradinhos das cartas da peca (15.3), alinhados a direita:

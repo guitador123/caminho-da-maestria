@@ -125,6 +125,14 @@ ALIASES[normalizar("Void (1, 2 e 3) Andar")] = "void123_andar"
 ALIASES[normalizar("Coleção de Cartas")] = "colecao_cartas"
 # Pet do Sistema de Recompensa (20): "Pet de Recompensa" -> "pet_recompensa"
 ALIASES[normalizar("Pet de Recompensa")] = "pet_recompensa"
+# Propriedades do Void (23): "Propriedades Escudo" -> "prop_escudos"
+for _peca, _rotulo in (("arma", "Arma"), ("luvas", "Luvas"), ("cota", "Cota"),
+                       ("botas", "Botas"), ("capa", "Capa"),
+                       ("calca", "Calça"), ("elmo", "Elmo"),
+                       ("escudos", "Escudo"), ("asas", "Asas"),
+                       ("facas", "Facas"), ("mascara", "Máscara"),
+                       ("diadema", "Diadema")):
+    ALIASES[normalizar(f"Propriedades {_rotulo}")] = f"prop_{_peca}"
 
 
 def obter_opcoes(aba, coluna):

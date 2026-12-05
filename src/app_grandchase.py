@@ -431,7 +431,9 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     pasta_retratos=pasta, escala=escala,
                     ao_missao=self.alternar_missao_rapida,
                     ao_cartas=self._abrir_cartas,
-                    ao_pet=self._abrir_pet)
+                    ao_pet=self._abrir_pet,
+                    ao_propriedades=self._abrir_propriedades,
+                    ao_vista=lambda _nome: self._elevar_abas())
                 self.cards_personagem.append(card)
                 altura_linha = max(altura_linha, card.altura)
             y += altura_linha + gap
@@ -476,6 +478,24 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         except Exception as e:
             falha("[Cartas] abrir a edicao", e)
             self.status(f"Erro ao abrir as cartas de {nome}: {e}")
+            return None
+
+    def _abrir_propriedades(self, nome, peca):
+        """Edicao rapida das propriedades de uma peca do Void (23)."""
+        try:
+            from janela_propriedades import JanelaPropriedades
+            atual = getattr(self, "_janela_propriedades", None)
+            if atual is not None and atual.winfo_exists():
+                # algum slot incompleto: fica na peca atual ate completar
+                if atual.slots_validos():
+                    atual.mostrar(nome, peca)
+                atual.lift()
+                return atual
+            self._janela_propriedades = JanelaPropriedades(self, nome, peca)
+            return self._janela_propriedades
+        except Exception as e:
+            falha("[Propriedades] abrir a edicao", e)
+            self.status(f"Erro ao abrir as propriedades de {nome}: {e}")
             return None
 
     def _abrir_pet(self, nome):

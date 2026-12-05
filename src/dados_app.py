@@ -407,6 +407,206 @@ def status_forte(peca, status):
     return bool(opcoes) and status == opcoes[-1]
 
 
+# ------------------------------ propriedades das pecas do Void (23) --
+# Cada peca do Void (os 7 equipamentos e os 5 acessorios) tem 5
+# propriedades, escolhidas numa lista de 15; o objetivo e deixar as 5 entre
+# as 6 RECOMENDADAS. Cada propriedade tem uma raridade pela posicao do
+# valor dentro do intervalo dela. No banco: prop_<peca> com os 5 slots
+# separados por "|" ('ataque:470|dano_critico:29.4||...'; slot vazio fica
+# vazio; o valor sempre com ponto).
+SLOTS_PROPRIEDADES = 5
+ACESSORIOS_VOID = ["escudos", "asas", "facas", "mascara", "diadema"]
+# a ordem do card (a mesma lista de pecas do card)
+PECAS_COM_PROPRIEDADES = PECAS_COM_CARTAS + ACESSORIOS_VOID
+
+# (chave, nome, minimo, maximo, em %, recomendada) - as 6 recomendadas
+# primeiro, na ordem do jogo
+PROPRIEDADES_VOID = [
+    ("ataque", "Ataque", 361, 560, False, True),
+    ("mp", "Recuperação de MP/AP", 4.02, 8.00, True, True),
+    ("ataque_especial", "Ataque Especial", 602, 1000, False, True),
+    ("critico", "Acerto Crítico", 1.61, 3.60, True, True),
+    ("dano_critico", "Dano Crítico", 16.08, 32.00, True, True),
+    ("costas", "Dano de Ataque pelas Costas", 1.02, 5.00, True, True),
+    ("defesa", "Defesa", 131, 330, False, False),
+    ("vitalidade", "Vitalidade", 131, 330, False, False),
+    ("hp", "Recuperação de HP", 10.05, 20.00, True, False),
+    ("gp", "Ganho de GP", 0.19, 2.18, True, False),
+    ("defesa_especial", "Defesa Especial", 202, 600, False, False),
+    ("contaminacao", "Resistência a Contaminação", 1.10, 3.09, True, False),
+    ("exp", "Ganho de EXP", 0.10, 2.09, True, False),
+    ("chance_lanca", "Chance de Lança Infernal", 0.02, 4.00, True, False),
+    ("dano_lanca", "Lança Infernal, dano", 15, 3000, False, False),
+]
+_PROPRIEDADES = {p[0]: p for p in PROPRIEDADES_VOID}
+# nos acessorios so o Dano de Ataque pelas Costas muda (decidido em 05/12)
+_FAIXAS_ACESSORIO = {"costas": (0.51, 2.50)}
+NOMES_PROPRIEDADES = {p[0]: p[1] for p in PROPRIEDADES_VOID}
+RECOMENDADAS = [p[0] for p in PROPRIEDADES_VOID if p[5]]
+
+AVISO_MP = ("Recuperação de MP/AP só é boa em personagem AP, ou em "
+            "personagem MP que já tenha 92%+ de Dano de Ataque pelas Costas.")
+
+# (chave, nome, inicio da faixa): 0% = minimo, 100% = maximo. Valor
+# cravado na divisa fica na raridade de CIMA.
+RARIDADES = [
+    ("comum", "Comum", 0.0),
+    ("raro", "Raro", 0.20),
+    ("epico", "Épico", 0.50),
+    ("lendario", "Lendário", 0.75),
+    ("ancestral", "Ancestral", 0.90),
+]
+NOMES_RARIDADES = {r[0]: r[1] for r in RARIDADES}
+
+
+def coluna_propriedades(peca):
+    """'arma' -> 'prop_arma' (a coluna do banco)."""
+    return f"prop_{peca}"
+
+
+def recomendada(chave):
+    return bool(_PROPRIEDADES.get(chave, (0,) * 6)[5])
+
+
+def em_porcento(chave):
+    return bool(_PROPRIEDADES.get(chave, (0,) * 6)[4])
+
+
+def intervalo_propriedade(chave, peca=None):
+    """(minimo, maximo) da propriedade na peca; None se nao existe."""
+    prop = _PROPRIEDADES.get(chave)
+    if prop is None:
+        return None
+    if peca in ACESSORIOS_VOID and chave in _FAIXAS_ACESSORIO:
+        return _FAIXAS_ACESSORIO[chave]
+    return prop[2], prop[3]
+
+
+def raridade_da_propriedade(chave, valor, peca=None):
+    """A raridade ('comum' ... 'ancestral') pela posicao do valor no
+    intervalo; None sem valor ou propriedade desconhecida."""
+    faixa = intervalo_propriedade(chave, peca)
+    if faixa is None or valor is None:
+        return None
+    minimo, maximo = faixa
+    for raridade, _nome, inicio in reversed(RARIDADES):
+        # o limite arredondado: 361 + 0,9 x 199 = 540,1 (sem o erro do
+        # ponto flutuante, que jogava 540,1 para baixo)
+        if valor >= round(minimo + inicio * (maximo - minimo), 6) - 1e-9:
+            return raridade
+    return "comum"
+
+
+def formatar_propriedade(chave, valor):
+    """470 -> '470'; 29.4 (em %) -> '29,40%'."""
+    if valor is None:
+        return ""
+    if em_porcento(chave):
+        return f"{valor:.2f}".replace(".", ",") + "%"
+    return str(int(round(valor)))
+
+
+def _ler_numero(texto, porcento):
+    """'29,40%' -> 29.4; '1.000' (sem %) -> 1000. None se nao e numero."""
+    texto = str(texto or "").strip().replace(" ", "").replace("%", "")
+    if not texto:
+        return None
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif not porcento and re.fullmatch(r"\d{1,3}(\.\d{3})+", texto):
+        texto = texto.replace(".", "")
+    try:
+        numero = float(texto)
+    except ValueError:
+        return None
+    return numero if numero == numero else None        # sem NaN
+
+
+def validar_propriedade(chave, texto, peca=None):
+    """(valor, erro) de um slot da edicao. Slot vazio -> (None, None)."""
+    chave = chave or ""
+    tem_texto = bool(str(texto or "").strip())
+    if not chave and not tem_texto:
+        return None, None
+    if not chave:
+        return None, "Escolha a propriedade do valor digitado."
+    nome = NOMES_PROPRIEDADES.get(chave)
+    if nome is None:
+        return None, "Propriedade desconhecida."
+    if not tem_texto:
+        return None, f"Digite o valor de {nome}."
+    porcento = em_porcento(chave)
+    valor = _ler_numero(texto, porcento)
+    if valor is None:
+        return None, f"O valor de {nome} precisa ser um número."
+    if not porcento and valor != int(valor):
+        return None, f"{nome} é um número inteiro."
+    valor = round(valor, 2)
+    minimo, maximo = intervalo_propriedade(chave, peca)
+    if not minimo <= valor <= maximo:
+        return None, (f"{nome} vai de {formatar_propriedade(chave, minimo)}"
+                      f" a {formatar_propriedade(chave, maximo)}.")
+    return valor, None
+
+
+def ler_propriedades(valor, peca=None):
+    """'ataque:470||mp:5.1' -> [('ataque', 470.0), None, ('mp', 5.1),
+    None, None] (sempre 5). Slot quebrado ou fora do intervalo vira None."""
+    slots = [None] * SLOTS_PROPRIEDADES
+    if not isinstance(valor, str):
+        return slots
+    for indice, parte in enumerate(valor.split("|")[:SLOTS_PROPRIEDADES]):
+        chave, _, numero = parte.strip().partition(":")
+        numero, erro = validar_propriedade(chave.strip(), numero, peca)
+        if erro is None and numero is not None:
+            slots[indice] = (chave.strip(), numero)
+    return slots
+
+
+def juntar_propriedades(slots):
+    """[('ataque', 470.0), None, ...] -> 'ataque:470||...'; tudo vazio
+    -> '' (nada informado)."""
+    partes = []
+    for slot in list(slots or [])[:SLOTS_PROPRIEDADES]:
+        if slot and slot[0] and slot[1] is not None:
+            numero = round(float(slot[1]), 2)
+            texto = (str(int(numero)) if numero == int(numero)
+                     else f"{numero:g}")
+            partes.append(f"{slot[0]}:{texto}")
+        else:
+            partes.append("")
+    partes += [""] * (SLOTS_PROPRIEDADES - len(partes))
+    return "|".join(partes) if any(partes) else ""
+
+
+def recomendadas_na_peca(slots):
+    """Quantas das 6 recomendadas a peca tem (sem repetir; no maximo 5)."""
+    chaves = {s[0] for s in slots or () if s and recomendada(s[0])}
+    return min(len(chaves), SLOTS_PROPRIEDADES)
+
+
+def avisos_propriedades(chaves):
+    """Os avisos (amarelos, nao impedem salvar) das propriedades escolhidas
+    numa peca: Recuperacao de MP/AP (SEMPRE), as nao recomendadas e as
+    repetidas."""
+    chaves = [c for c in chaves or () if c]
+    avisos = []
+    if "mp" in chaves:
+        avisos.append(AVISO_MP)
+    faltam = [NOMES_PROPRIEDADES[c] for c in RECOMENDADAS if c not in chaves]
+    for chave in dict.fromkeys(chaves):
+        if chaves.count(chave) > 1:
+            avisos.append(f"{NOMES_PROPRIEDADES[chave]} está repetida.")
+        if not recomendada(chave):
+            texto = f"{NOMES_PROPRIEDADES[chave]} não é recomendada."
+            if faltam:
+                lista = (", ".join(faltam[:-1]) + " ou " + faltam[-1]
+                         if len(faltam) > 1 else faltam[0])
+                texto += f" Troque por {lista}."
+            avisos.append(texto)
+    return avisos
+
+
 # ------------------------------------- Void na Missao Rapida (item 17) --
 # Marcar o Void na Missao Rapida pergunta quantos andares (1F, 2F, 3F) e
 # soma no contador do personagem. O andar fica guardado com a SEMANA
