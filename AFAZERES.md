@@ -262,6 +262,30 @@ Ideia de 03/12. Para análise de conta e para ajudar os membros da Guilda, ao vi
 - [ ] Só membros da mesma guilda podem assistir
 - [ ] Peso estimado: +50 a 100 MB no instalador, 10 a 25% do processador transmitindo em 720p, 2 a 4 Mbps de upload
 
+### 23. Propriedades das peças do Void
+Ideia de 05/12.
+- [ ] Cada peça do Void tem **5 propriedades**, escolhidas numa lista de **15**:
+  - **Recomendadas (6):** Ataque (361 ~ 560), Recuperação de MP/AP (4,02% ~ 8,00%), Ataque Especial (602 ~ 1000), Acerto Crítico (1,61% ~ 3,60%), Dano Crítico (16,08% ~ 32,00%), Dano de Ataque pelas Costas (1,02% ~ 5,00%; nos acessórios 0,51% ~ 2,50%)
+  - **Outras (9):** Defesa (131 ~ 330), Vitalidade (131 ~ 330), Recuperação de HP (10,05% ~ 20,00%), Ganho de GP (0,19% ~ 2,18%), Defesa Especial (202 ~ 600), Resistência a Contaminação (1,10% ~ 3,09%), Ganho de EXP (0,10% ~ 2,09%), Chance de Lança Infernal (0,02% ~ 4,00%), Lança Infernal, dano (15 ~ 3000)
+- [ ] Vale para os **equipamentos e os acessórios** do Void
+- [ ] O objetivo é deixar as 5 propriedades entre as 6 recomendadas (uma das 6 fica de fora)
+- [ ] Aviso **sempre** que **Recuperação de MP/AP** for escolhida (sem perguntar nada ao usuário): "só é boa em personagem AP, ou em personagem MP que já tenha 92%+ de Dano de Ataque pelas Costas"
+- [ ] Cada propriedade tem uma **raridade** pela posição do valor dentro do intervalo dela (0% = mínimo, 100% = máximo):
+
+  | Raridade | Faixa do intervalo | Cor |
+  |---|---|---|
+  | Comum (Normal) | 0% a 20% | branco/cinza |
+  | Raro | 20% a 50% | azul |
+  | Épico | 50% a 75% | amarelo/dourado |
+  | Lendário | 75% a 90% | roxo |
+  | Ancestral | 90% a 100% | vermelho |
+
+  Valor cravado na divisa fica na raridade de **cima** (ex.: 20% exato = Raro). Ex.: Ataque 361 ~ 560 → Ancestral a partir de 540,1; Lendário de 510,25 até antes de 540,1
+- [ ] Card, painel "Equipamentos Void": setinhas ‹ › no título para trocar a vista entre **Cartas e pedras** (a atual) e **Propriedades**
+- [ ] Vista Propriedades: 5 quadradinhos por peça na cor da raridade, com a bolinha branca (como na pedra épica) quando a propriedade é recomendada; passar o mouse mostra a lista
+- [ ] Edição rápida ao clicar na linha da peça (como a das cartas): as 5 propriedades (lista das 15 + valor) e as setas para a peça seguinte
+- [x] Decidido (05/12): nos acessórios as outras 14 propriedades usam os mesmos intervalos dos equipamentos; só o Dano de Ataque pelas Costas muda (0,51% ~ 2,50%)
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login
