@@ -454,7 +454,7 @@ RARIDADES = [
     ("raro", "Raro", 0.20),
     ("epico", "Épico", 0.50),
     ("lendario", "Lendário", 0.75),
-    ("ancestral", "Ancestral", 0.90),
+    ("ancestral", "Ancestral", 0.95),   # os 5% mais altos (06/12)
 ]
 NOMES_RARIDADES = {r[0]: r[1] for r in RARIDADES}
 
@@ -490,8 +490,8 @@ def raridade_da_propriedade(chave, valor, peca=None):
         return None
     minimo, maximo = faixa
     for raridade, _nome, inicio in reversed(RARIDADES):
-        # o limite arredondado: 361 + 0,9 x 199 = 540,1 (sem o erro do
-        # ponto flutuante, que jogava 540,1 para baixo)
+        # o limite arredondado: 361 + 0,75 x 199 = 510,25 (sem o erro do
+        # ponto flutuante, que jogava o valor da divisa para baixo)
         if valor >= round(minimo + inicio * (maximo - minimo), 6) - 1e-9:
             return raridade
     return "comum"
