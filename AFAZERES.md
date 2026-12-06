@@ -277,10 +277,11 @@ Ideia de 05/12. Implementado em 05/12.
   | Comum (Normal) | 0% a 20% | branco/cinza |
   | Raro | 20% a 50% | azul |
   | Épico | 50% a 75% | amarelo/dourado |
-  | Lendário | 75% a 90% | roxo |
-  | Ancestral | 90% a 100% | vermelho |
+  | Lendário | 75% a 95% | roxo |
+  | Ancestral | 95% a 100% | vermelho |
 
-  Valor cravado na divisa fica na raridade de **cima** (ex.: 20% exato = Raro). Ex.: Ataque 361 ~ 560 → Ancestral a partir de 540,1; Lendário de 510,25 até antes de 540,1
+  Valor cravado na divisa fica na raridade de **cima** (ex.: 20% exato = Raro). Ex.: Ataque 361 ~ 560 → Ancestral a partir de 550,05; Lendário de 510,25 até antes de 550,05
+- [x] **Corrigido (06/12):** o Ancestral são os **5% mais altos** (era 10%). No jogo, Ataque Especial 978 é Lendário: o Ancestral do Ataque Especial (602 ~ 1000) são as 20 melhores opções, 981 a 1000; no Dano Crítico (16,08% ~ 32,00%), 31,21% a 32,00%
 - [x] Card, painel "Equipamentos Void": setinhas ‹ › no título para trocar a vista entre **Cartas e pedras** (a atual) e **Propriedades**
 - [x] Vista Propriedades: 5 quadradinhos por peça na cor da raridade, com a bolinha branca (como na pedra épica) quando a propriedade é recomendada; passar o mouse mostra a lista
 - [x] Edição rápida ao clicar na linha da peça (como a das cartas): as 5 propriedades (lista das 15 + valor) e as setas para a peça seguinte
@@ -289,6 +290,15 @@ Ideia de 05/12. Implementado em 05/12.
 - [x] Edição rápida (`src/janela_propriedades.py`): a raridade e o quadradinho mudam enquanto digita; vírgula ou ponto; fora do intervalo, propriedade sem valor ou valor sem propriedade mostram o erro e a janela não troca de peça nem fecha. Avisos amarelos (não impedem): MP/AP, não recomendada (sugere as que faltam) e repetida
 - [x] Card: o contador do painel mostra "x/12" (peças) na vista Cartas e pedras e "x/60" (recomendadas) na vista Propriedades. A vista fica guardada por personagem enquanto o app está aberto; vale também nos cards da Guilda (só ver)
 - [x] Testes: `tests/test_propriedades_void.py` e `tests/integracao/teste_propriedades_void.py` (passando no banco de verdade: setas, clique na linha, slot incompleto trava, grava, recarrega, restaura)
+
+### 24. Tela de Login / Tela de registro: a tecla Tab pula um campo
+- [ ] Consertar: na tela de Login e na de Registro, o Tab pula um campo em vez de ir para o próximo
+
+### 25. Telas adicionais abrindo em outro monitor
+- [ ] Qualquer tela adicional abre em outro monitor, ignorando em qual tela o app está posicionado. Deve abrir no mesmo monitor do app
+
+### 26. Bot no Discord para atualizar os personagens
+- [ ] Pegar os dados dos personagens por um bot no Discord, enviar para o programa e salvar no banco de dados, sem precisar digitar os dados direto no aplicativo
 
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua

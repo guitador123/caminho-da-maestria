@@ -45,11 +45,24 @@ def test_intervalos(chave, peca, faixa):
     (400.8, "raro"),                             # 20% cravado: a de cima
     (460.5, "epico"),                            # 50%
     (510.24, "epico"), (510.25, "lendario"),     # 75%
-    (540, "lendario"), (540.1, "ancestral"),     # 90% (o exemplo do item)
+    (540.1, "lendario"),                         # era Ancestral com 90%
+    (550.04, "lendario"), (550.05, "ancestral"), # 95%: os 5% mais altos
     (560, "ancestral"),
 ])
 def test_raridade_do_ataque_pela_posicao_no_intervalo(valor, raridade):
     assert raridade_da_propriedade("ataque", valor, "arma") == raridade
+
+
+@pytest.mark.parametrize("chave, valor, raridade", [
+    # o caso do jogo (06/12): Ataque Especial 978 e Lendario
+    ("ataque_especial", 978, "lendario"),
+    ("ataque_especial", 980, "lendario"),
+    ("ataque_especial", 981, "ancestral"),       # as 20 melhores: 981-1000
+    ("dano_critico", 31.20, "lendario"),
+    ("dano_critico", 31.21, "ancestral"),
+])
+def test_ancestral_sao_os_5_por_cento_mais_altos(chave, valor, raridade):
+    assert raridade_da_propriedade(chave, valor, "arma") == raridade
 
 
 def test_raridade_nos_acessorios_usa_o_intervalo_deles():
