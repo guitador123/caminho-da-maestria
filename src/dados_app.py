@@ -451,9 +451,9 @@ AVISO_MP = ("Recuperação de MP/AP só é boa em personagem AP, ou em "
 # cravado na divisa fica na raridade de CIMA.
 RARIDADES = [
     ("comum", "Comum", 0.0),
-    ("raro", "Raro", 0.20),
-    ("epico", "Épico", 0.50),
-    ("lendario", "Lendário", 0.75),
+    ("raro", "Raro", 0.25),
+    ("epico", "Épico", 0.65),           # faixas revistas em 06/12
+    ("lendario", "Lendário", 0.85),
     ("ancestral", "Ancestral", 0.95),   # os 5% mais altos (06/12)
 ]
 NOMES_RARIDADES = {r[0]: r[1] for r in RARIDADES}
@@ -490,7 +490,7 @@ def raridade_da_propriedade(chave, valor, peca=None):
         return None
     minimo, maximo = faixa
     for raridade, _nome, inicio in reversed(RARIDADES):
-        # o limite arredondado: 361 + 0,75 x 199 = 510,25 (sem o erro do
+        # o limite arredondado: 361 + 0,85 x 199 = 530,15 (sem o erro do
         # ponto flutuante, que jogava o valor da divisa para baixo)
         if valor >= round(minimo + inicio * (maximo - minimo), 6) - 1e-9:
             return raridade
