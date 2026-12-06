@@ -41,10 +41,11 @@ def test_intervalos(chave, peca, faixa):
 
 
 @pytest.mark.parametrize("valor, raridade", [
-    (361, "comum"), (400.79, "comum"),
-    (400.8, "raro"),                             # 20% cravado: a de cima
-    (460.5, "epico"),                            # 50%
-    (510.24, "epico"), (510.25, "lendario"),     # 75%
+    (361, "comum"), (410.74, "comum"),
+    (410.75, "raro"),                            # 25% cravado: a de cima
+    (460.5, "raro"),                             # era Epico com 50%
+    (490.34, "raro"), (490.35, "epico"),         # 65%
+    (530.14, "epico"), (530.15, "lendario"),     # 85%
     (540.1, "lendario"),                         # era Ancestral com 90%
     (550.04, "lendario"), (550.05, "ancestral"), # 95%: os 5% mais altos
     (560, "ancestral"),
@@ -251,7 +252,7 @@ def test_edicao_rapida_grava_avisa_e_trava_slot_incompleto(raiz):
         # leu o que ja tinha, com a raridade
         assert janela.slots[0][1].get().endswith("Ataque")
         assert janela.slots[0][2].get() == "470"
-        assert janela.slots[0][3].cget("text") == "Épico"
+        assert janela.slots[0][3].cget("text") == "Raro"    # 470 = 54,8%
         # escolhe MP sem valor: erro, aviso do MP e nao troca de peca
         janela.slots[2][1].set("● Recuperação de MP/AP")
         janela._escolher(2)

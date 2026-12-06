@@ -274,14 +274,15 @@ Ideia de 05/12. Implementado em 05/12.
 
   | Raridade | Faixa do intervalo | Cor |
   |---|---|---|
-  | Comum (Normal) | 0% a 20% | branco/cinza |
-  | Raro | 20% a 50% | azul |
-  | Épico | 50% a 75% | amarelo/dourado |
-  | Lendário | 75% a 95% | roxo |
+  | Comum (Normal) | 0% a 25% | branco/cinza |
+  | Raro | 25% a 65% | azul |
+  | Épico | 65% a 85% | amarelo/dourado |
+  | Lendário | 85% a 95% | roxo |
   | Ancestral | 95% a 100% | vermelho |
 
-  Valor cravado na divisa fica na raridade de **cima** (ex.: 20% exato = Raro). Ex.: Ataque 361 ~ 560 → Ancestral a partir de 550,05; Lendário de 510,25 até antes de 550,05
+  Valor cravado na divisa fica na raridade de **cima** (ex.: 25% exato = Raro). Ex.: Ataque 361 ~ 560 → Ancestral a partir de 550,05; Lendário de 530,15 até antes de 550,05; Épico de 490,35 até antes de 530,15
 - [x] **Corrigido (06/12):** o Ancestral são os **5% mais altos** (era 10%). No jogo, Ataque Especial 978 é Lendário: o Ancestral do Ataque Especial (602 ~ 1000) são as 20 melhores opções, 981 a 1000; no Dano Crítico (16,08% ~ 32,00%), 31,21% a 32,00%
+- [x] **Faixas revistas (06/12, 1.8.3):** Comum 0–25%, Raro 25–65%, Épico 65–85%, Lendário 85–95%, Ancestral 95–100%
 - [x] Card, painel "Equipamentos Void": setinhas ‹ › no título para trocar a vista entre **Cartas e pedras** (a atual) e **Propriedades**
 - [x] Vista Propriedades: 5 quadradinhos por peça na cor da raridade, com a bolinha branca (como na pedra épica) quando a propriedade é recomendada; passar o mouse mostra a lista
 - [x] Edição rápida ao clicar na linha da peça (como a das cartas): as 5 propriedades (lista das 15 + valor) e as setas para a peça seguinte
