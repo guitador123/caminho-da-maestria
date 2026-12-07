@@ -978,3 +978,37 @@ def desvincular_discord(supabase: Client, user_id: str) -> str:
     except Exception as erro:
         falha("desvincular o Discord", erro)
         return str(erro)
+
+
+# colunas que o bot do Discord grava no personagem (Salvar)
+COLUNAS_DO_BOT = ("poder", "ataque", "ataque_especial", "critico",
+                  "dano_critico", "dano_costas")
+
+
+def aviso_discord(supabase: Client, user_id: str):
+    """A marca da ultima gravacao do bot ("<quando>|<personagem>"), '' se
+    ainda nao gravou nada ou a conta nao tem Discord, e None se o banco
+    ainda nao tem a coluna (sql/discord_bot.sql antigo): o app para de olhar."""
+    try:
+        resp = (supabase.table("discord_vinculos")
+                .select("ultima_gravacao,ultimo_personagem")
+                .eq("user_id", user_id).execute())
+    except Exception as erro:
+        texto = str(erro)
+        if "ultima_gravacao" in texto or "discord_vinculos" in texto:
+            return None
+        raise
+    linhas = getattr(resp, "data", None) or []
+    if not linhas or not linhas[0].get("ultima_gravacao"):
+        return ""
+    return (f"{linhas[0]['ultima_gravacao']}|"
+            f"{linhas[0].get('ultimo_personagem') or ''}")
+
+
+def status_do_personagem(supabase: Client, user_id: str, nome: str) -> dict:
+    """Os valores que o bot grava, como estao no banco agora."""
+    resp = (supabase.table("user_characters")
+            .select(",".join(COLUNAS_DO_BOT))
+            .eq("user_id", user_id).eq("character_name", nome).execute())
+    linhas = getattr(resp, "data", None) or []
+    return linhas[0] if linhas else {}

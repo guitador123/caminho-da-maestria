@@ -699,6 +699,18 @@ async function botao(interacao) {
       `${encodeURIComponent(leitura.personagem)}`,
       { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(linha) });
     await rest(`discord_leituras?id=eq.${id}`, { method: "DELETE" });
+    if (gravadas?.length) {
+      // o app confere esta marca a cada 10 s e atualiza o card sozinho
+      try {
+        await rest(`discord_vinculos?user_id=eq.${leitura.user_id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ ultima_gravacao: new Date().toISOString(),
+                                 ultimo_personagem: leitura.personagem }),
+        });
+      } catch (erro) {
+        console.error("marcar a gravacao (rode de novo o sql/discord_bot.sql)", erro);
+      }
+    }
     if (!gravadas?.length) {
       return atualizarMensagem({ content: "Não consegui salvar (personagem não encontrado).",
                                  embeds: [], components: [] });
@@ -706,8 +718,8 @@ async function botao(interacao) {
     return atualizarMensagem({
       content: "", components: [],
       embeds: [{ title: `✅ ${leitura.personagem} atualizado`, color: VERDE,
-                 description: "Salvo na sua conta. O app mostra na próxima " +
-                              "vez que for aberto." }],
+                 description: "Salvo na sua conta. Se o app estiver aberto, o card " +
+                              "se atualiza em alguns segundos." }],
     });
   }
   return atualizarMensagem(VENCIDA);

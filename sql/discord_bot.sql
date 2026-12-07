@@ -33,6 +33,11 @@ create table if not exists public.discord_vinculos (
   criado_em timestamptz not null default now()
 );
 alter table public.discord_vinculos enable row level security;
+-- (1.8.6) quando o bot salvou por ultimo: o app confere isto a cada 10 s e
+-- atualiza o card do personagem sozinho
+alter table public.discord_vinculos
+  add column if not exists ultima_gravacao timestamptz,
+  add column if not exists ultimo_personagem text;
 
 drop policy if exists "ver o proprio vinculo" on public.discord_vinculos;
 create policy "ver o proprio vinculo" on public.discord_vinculos
