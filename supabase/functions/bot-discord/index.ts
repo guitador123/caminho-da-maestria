@@ -250,36 +250,47 @@ function linhasDeTexto(rgba, w, a) {
     if (!tem && ini >= 0) { linhas.push({ y0: ini, y1: y - 1 }); ini = -1; }
   }
   for (const l of linhas) {                 // o Ataque Total e laranja
-    let laranja = 0, total = 0;
+    let laranja = 0, verde = 0, total = 0;
     for (let y = l.y0; y <= l.y1; y++) {
       for (let x = xi; x < W; x++) {
         if (v[y * W + x] <= LIMIAR) continue;
         total++;
         const i = ((y + a.y) * w + (x + a.x)) * 4;
         if (rgba[i] > 200 && rgba[i + 2] < 100 && rgba[i + 1] < 215) laranja++;
+        if (rgba[i + 1] > rgba[i] + 60 && rgba[i + 1] > rgba[i + 2] + 60) verde++;
       }
     }
     l.laranja = total > 0 && laranja / total > 0.5;
+    l.verde = total > 0 && verde / total > 0.3;
   }
   return { v, W, xi, linhas };
 }
 
-function glifosDaLinha(v, W, xi, l) {
+function glifosDaLinha(v, W, xi, l, verde = false) {
+  // 1o acha o grupo do valor (o mais a direita, termina num vao de 6+
+  // colunas) com um limiar baixo; so depois mede o brilho DELE. Assim um
+  // icone claro na mesma linha (a lampada amarela ao lado do critico verde)
+  // nao sobe o limiar e apaga os digitos verdes (comum no JPG)
+  const temTinta = (x) => {
+    for (let y = l.y0; y <= l.y1; y++) if (v[y * W + x] > LIMIAR) return true;
+    return false;
+  };
+  let fim = W - 1;
+  while (fim >= xi && !temTinta(fim)) fim--;
+  let ini = fim, vazio = 0;
+  for (let x = fim; x >= xi; x--) {
+    if (temTinta(x)) { ini = x; vazio = 0; } else if (++vazio >= 6) break;
+  }
   let maxv = 0;
-  for (let y = l.y0; y <= l.y1; y++) for (let x = xi; x < W; x++) maxv = Math.max(maxv, v[y * W + x]);
-  const corte = 0.75 * maxv, tinta = LIMIAR * maxv;   // (o verde e mais fraco)
+  for (let y = l.y0; y <= l.y1; y++) for (let x = ini; x <= fim; x++) maxv = Math.max(maxv, v[y * W + x]);
+  // o texto verde (status com bonus) sai mais fraco, ainda mais no JPG, que
+  // borra a cor: nele o corte entre os digitos e mais baixo
+  const corte = (verde ? 0.5 : 0.75) * maxv, tinta = LIMIAR * maxv;
   const col = [];
-  for (let x = xi; x < W; x++) {
+  for (let x = ini; x <= fim; x++) {
     let n = 0;
     for (let y = l.y0; y <= l.y1; y++) if (v[y * W + x] > corte) n++;
     col[x] = n;
-  }
-  // o valor e o grupo mais a direita (termina num vao de 6+ colunas)
-  let fim = W - 1;
-  while (fim >= xi && !col[fim]) fim--;
-  let ini = fim, vazio = 0;
-  for (let x = fim; x >= xi; x--) {
-    if (col[x]) { ini = x; vazio = 0; } else if (++vazio >= 6) break;
   }
   const blocos = [];
   let b0 = -1;
@@ -308,15 +319,33 @@ function glifosDaLinha(v, W, xi, l) {
     }
     glifos.push([comeco, x1]);
   }
-  return glifos.map(([x0, x1]) => {
+  const caixa = ([x0, x1]) => {
     let y0 = l.y1, y1 = l.y0;
     for (let y = l.y0; y <= l.y1; y++) {
       for (let x = x0; x <= x1; x++) {
         if (v[y * W + x] > tinta) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
       }
     }
-    return caracteristicas(v, W, { x0, x1, y0, y1, maxv });
-  });
+    return { x0, x1, y0, y1, maxv };
+  };
+  // um digito partido em 2 pedacos (o JPG abre um vao dentro do 6, do 0...):
+  // pedacos colados que juntos tem a largura de um digito viram um so
+  const caixas = glifos.map(caixa);
+  const alturaDigito = Math.max(...caixas.map((c) => c.y1 - c.y0 + 1));
+  const larguraDigito = 0.7 * alturaDigito;
+  const juntos = [];
+  for (const c of caixas) {
+    const ant = juntos[juntos.length - 1];
+    const ponto = (g) => g.y1 - g.y0 + 1 <= 4;
+    if (ant && !ponto(ant) && !ponto(c) && c.x0 - ant.x1 <= 2 &&
+        c.x1 - ant.x0 + 1 <= 1.15 * larguraDigito &&
+        Math.min(ant.x1 - ant.x0, c.x1 - c.x0) + 1 < 0.6 * larguraDigito) {
+      juntos[juntos.length - 1] = caixa([ant.x0, c.x1]);
+    } else {
+      juntos.push(c);
+    }
+  }
+  return juntos.map((c) => ({ ...caracteristicas(v, W, c), x0: c.x0, x1: c.x1 }));
 }
 
 function caracteristicas(v, W, g) {
@@ -367,7 +396,7 @@ export function glifosDoPrint(rgba, w, h) {
   return linhas.slice(ancora, ancora + ORDEM_DAS_LINHAS.length).map((l, i) => ({
     // a ultima linha (Costas) costuma sair cortada pela borda do painel
     cortada: i > 0 && l.y1 - l.y0 + 1 < 0.75 * tipica,
-    glifos: glifosDaLinha(v, W, xi, l),
+    glifos: glifosDaLinha(v, W, xi, l, l.verde),
   }));
 }
 
@@ -378,6 +407,23 @@ export function textoParaNumero(texto, percentual) {
     return m ? Number(`${m[1]}.${m[2]}${m[3]}`) : null;
   }
   return /^\d{1,12}$/.test(texto) ? Number(texto) : null;
+}
+
+/** Os glifos do valor -> numero. Os pontos lidos sao ignorados (no JPG um
+ *  ponto some ou aparece um a mais): os inteiros nao tem ponto e os
+ *  percentuais SEMPRE tem 2 casas. O "%" e sempre o ultimo e e tirado pela
+ *  posicao (o verde as vezes sai em 2 pedacos). */
+export function valorDaLinha(glifos, percentual) {
+  let usados = glifos.filter((g) => g.bh > 4);
+  if (percentual && usados.length) {
+    const direita = Math.max(...usados.map((g) => g.x1));
+    const alturaDigito = Math.max(...usados.map((g) => g.bh));
+    usados = usados.filter((g) => g.x0 < direita - 1.05 * alturaDigito);
+  }
+  const digitos = usados.map((g) => classificar(g)).join("");
+  if (!/^\d+$/.test(digitos)) return null;
+  if (percentual) return digitos.length >= 3 ? Number(digitos) / 100 : null;
+  return digitos.length <= 12 ? Number(digitos) : null;
 }
 
 /** pixels RGBA -> a leitura no formato que validarLeitura espera */
@@ -391,8 +437,7 @@ export function lerStatusDosPixels(rgba, w, h) {
     const linha = linhas[i];
     const tipo = CAMPOS.find(([c]) => c === chave)[3];
     if (!linha || linha.cortada || !linha.glifos.length) { leitura[chave] = null; return; }
-    const texto = linha.glifos.map((g) => classificar(g)).join("");
-    leitura[chave] = textoParaNumero(texto, tipo === "percentual");
+    leitura[chave] = valorDaLinha(linha.glifos, tipo === "percentual");
   });
   return leitura;
 }
@@ -563,14 +608,25 @@ async function editarResposta(interacao, conteudo) {
   if (!resp.ok) console.error("Discord", resp.status, await resp.text());
 }
 
-/** baixa o print e devolve os pixels RGBA (PNG ou JPG) */
-export async function decodificar(bytes, tipo, libs = null) {
-  if (tipo === "image/png") {
+/** O formato pelos primeiros bytes (o content_type do Discord nem sempre
+ *  bate: o recorte do Win + Shift + S colado no Discord falhava por isso). */
+export function formatoDaImagem(bytes) {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 &&
+      bytes[2] === 0x4e && bytes[3] === 0x47) return "png";
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 &&
+      bytes[2] === 0xff) return "jpeg";
+  return null;
+}
+
+/** PNG ou JPG -> pixels RGBA; outro formato: null */
+export async function decodificar(bytes, libs = null) {
+  const formato = formatoDaImagem(bytes);
+  if (formato === "png") {
     const UPNG = libs?.UPNG ?? (await import("npm:upng-js@2.1.0")).default;
     const png = UPNG.decode(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     return { rgba: new Uint8Array(UPNG.toRGBA8(png)[0]), w: png.width, h: png.height };
   }
-  if (tipo === "image/jpeg" || tipo === "image/jpg") {
+  if (formato === "jpeg") {
     const jpeg = libs?.jpeg ?? (await import("npm:jpeg-js@0.4.4")).default;
     const img = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true,
                                      maxMemoryUsageInMB: 64 });
@@ -579,13 +635,27 @@ export async function decodificar(bytes, tipo, libs = null) {
   return null;
 }
 
+async function baixar(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`baixar o print: ${resp.status}`);
+  return new Uint8Array(await resp.arrayBuffer());
+}
+
 async function lerPrint(anexo) {
-  const imagem = await fetch(anexo.url);
-  if (!imagem.ok) throw new Error(`baixar o print: ${imagem.status}`);
-  const bytes = new Uint8Array(await imagem.arrayBuffer());
-  const tipo = (anexo.content_type ?? "").split(";")[0].toLowerCase();
-  const pixels = await decodificar(bytes, tipo);
-  if (!pixels) return { tela_de_status: false, motivo: "formato" };
+  let bytes = await baixar(anexo.url);
+  if (!formatoDaImagem(bytes) && anexo.proxy_url) {
+    // WebP/AVIF/...: o proxy de midia do Discord converte para PNG
+    console.log("print em outro formato:", anexo.content_type, anexo.filename);
+    const url = new URL(anexo.proxy_url);
+    url.searchParams.set("format", "png");
+    bytes = await baixar(url.toString());
+  }
+  const pixels = await decodificar(bytes);
+  if (!pixels) {
+    console.log("formato nao reconhecido:", anexo.content_type, anexo.filename,
+                Array.from(bytes.slice(0, 12)));
+    return { tela_de_status: false, motivo: "formato" };
+  }
   return lerStatusDosPixels(pixels.rgba, pixels.w, pixels.h);
 }
 
@@ -647,7 +717,8 @@ async function comandoStatus(interacao) {
   const anexoId = sub?.options?.find((o) => o.name === "print")?.value;
   const anexo = interacao.data.resolved?.attachments?.[anexoId];
   if (!personagem || !anexo) return texto_para_voce("Escolha o personagem e anexe o print.");
-  if (!String(anexo.content_type ?? "").startsWith("image/")) {
+  // (sem content_type, quem decide e o formato real do arquivo, em lerPrint)
+  if (anexo.content_type && !String(anexo.content_type).startsWith("image/")) {
     return texto_para_voce("O print precisa ser uma imagem (PNG ou JPG).");
   }
   if (Number(anexo.size ?? 0) > TAMANHO_MAXIMO) {
