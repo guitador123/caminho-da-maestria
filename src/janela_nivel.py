@@ -17,6 +17,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 from config_app import COLECAO_CARTAS_MAXIMO, NIVEL_CHASER_MAXIMO
 from registro import falha
@@ -101,6 +103,7 @@ class JanelaValorDaConta(ctk.CTkToplevel):
         self.resizable(False, False)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
 
         self.erro_var = tk.StringVar(value="")
 

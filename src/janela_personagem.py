@@ -22,6 +22,8 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 
 from opcoes import obter_opcoes
@@ -179,6 +181,7 @@ class JanelaPersonagem(ctk.CTkToplevel):
         self.title(f"{nome} — Caminho da Maestria")
         caminhos.aplicar_icone(self)
         self.geometry("620x860")
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
         self.minsize(560, 700)
         self.configure(fg_color=CORES["fundo"])
 

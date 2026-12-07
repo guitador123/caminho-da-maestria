@@ -14,6 +14,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 from dados_app import ANDARES_VOID, VOID_CONTADOR, novo_contador
 
@@ -46,6 +48,7 @@ class JanelaAndares(ctk.CTkToplevel):
         self.resizable(False, False)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
 
         ctk.CTkLabel(self, text=f"{nome}  ·  {rotulo}",
                      font=ctk.CTkFont(size=17, weight="bold"),

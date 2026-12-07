@@ -17,6 +17,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 from registro import falha
 
@@ -51,6 +53,7 @@ class JanelaMissaoRapida(ctk.CTkToplevel):
         self.minsize(560, 480)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
 
         self.pendentes = {}      # chave -> True/False (o que mudou)
         # o andar escolhido de cada Void marcado (item 17): so soma no

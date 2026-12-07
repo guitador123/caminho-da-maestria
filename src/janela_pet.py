@@ -18,6 +18,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 from config_app import ABA_GERAL, ROTULOS_COLUNAS
 from dados_app import (COLUNA_PET, NOME_PET_MAXIMO, TEMPORADAS_PET,
@@ -65,6 +67,7 @@ class JanelaPet(ctk.CTkToplevel):
         self.resizable(False, False)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.bind("<Escape>", lambda e: self.fechar())
 

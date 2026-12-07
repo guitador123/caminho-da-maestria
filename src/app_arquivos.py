@@ -7,6 +7,8 @@ Separado do app_grandchase.py sem mudar o codigo dos metodos.
 """
 
 import customtkinter as ctk
+
+from janelas import centralizar_no_app
 import os
 import pandas as pd
 import sqlite3
@@ -186,6 +188,7 @@ class ArquivosMixin:
         dlg.title(f"Editar - {col_name}")
         dlg.geometry("420x220")
         dlg.transient(self)
+        centralizar_no_app(dlg, self)   # no monitor do app (item 25)
         dlg.grab_set()
         dlg.resizable(False, False)
 
