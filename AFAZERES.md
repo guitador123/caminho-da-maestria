@@ -292,8 +292,9 @@ Ideia de 05/12. Implementado em 05/12.
 - [x] Card: o contador do painel mostra "x/12" (peças) na vista Cartas e pedras e "x/60" (recomendadas) na vista Propriedades. A vista fica guardada por personagem enquanto o app está aberto; vale também nos cards da Guilda (só ver)
 - [x] Testes: `tests/test_propriedades_void.py` e `tests/integracao/teste_propriedades_void.py` (passando no banco de verdade: setas, clique na linha, slot incompleto trava, grava, recarrega, restaura)
 
-### 24. Tela de Login / Tela de registro: a tecla Tab pula um campo
-- [ ] Consertar: na tela de Login e na de Registro, o Tab pula um campo em vez de ir para o próximo
+### 24. Tela de Login / Tela de registro: a tecla Tab pula um campo ✅
+- [x] Consertado (06/12): o Tab segue a ordem em que os campos foram **criados**, não a da tela. No "Criar conta" o E-mail foi criado depois das senhas, então o Tab ia de Nome de usuário direto para Senha e só chegava ao E-mail no fim. Agora cada modo sobe os campos na ordem da tela (`entrada.lift()` em `login.py`): Tab de cima para baixo e Shift+Tab ao contrário, nos 3 modos
+- [x] Teste: `tests/integracao/teste_login_tab.py` (aperta Tab e Shift+Tab de verdade nos 3 modos, ida e volta; falha no código antigo). Não usa o Supabase
 
 ### 25. Telas adicionais abrindo em outro monitor
 - [ ] Qualquer tela adicional abre em outro monitor, ignorando em qual tela o app está posicionado. Deve abrir no mesmo monitor do app

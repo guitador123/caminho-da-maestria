@@ -368,6 +368,10 @@ class LoginApp(ctk.CTk):
                                     fill=tl.CORES["olho"], anchor="nw",
                                     tags="formulario")
             self._posicionar(entrada, x, y + altura_label, largura, altura_campo)
+            # o Tab segue a ordem de empilhamento dos widgets (a de criacao):
+            # no "Criar conta" o E-mail (criado depois das senhas) era pulado.
+            # Subir cada campo na ordem da tela deixa o Tab de cima para baixo
+            entrada.lift()
             y += altura_label + altura_campo + gap_campo
 
         if tem_checks:
