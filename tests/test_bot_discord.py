@@ -146,6 +146,8 @@ def _ler(tmp_path, imagem):
 
 VALORES_ZERO = {k: v for k, v in ZERO.items() if k != "tela_de_status"}
 VALORES_UNO = {k: v for k, v in UNO.items() if k != "tela_de_status"}
+VALORES_EREB = {"ataque_total": 1300406, "ataque": 36444, "ataque_especial": 22065,
+                "critico": 120.91, "dano_critico": 938.09, "dano_costas": None}
 
 
 @pytest.mark.parametrize("arquivo, esperado", [
@@ -154,6 +156,10 @@ VALORES_UNO = {k: v for k, v in UNO.items() if k != "tela_de_status"}
     # o Uno NAO entrou na calibracao: outros numeros, o critico em verde e
     # digitos (9, 0, 7) que nunca apareceram em laranja no Ataque Total
     ("status_uno.png", VALORES_UNO),
+    # (07/12) o critico verde ao lado da lampada amarela: no print inteiro em
+    # JPG ele nao era lido (a lampada subia o limiar e o JPG borra o verde)
+    ("status_ereb_verde.png", VALORES_EREB),
+    ("tela_cheia_ereb_verde.jpg", VALORES_EREB),
 ])
 def test_le_os_numeros_do_print_sem_servico_externo(tmp_path, arquivo, esperado):
     assert _ler(tmp_path, arquivo) == {"valores": esperado}
@@ -166,6 +172,18 @@ def test_print_de_outro_tamanho_ou_de_outra_tela_e_recusado(tmp_path):
     # do tamanho certo, mas sem o painel Status (sem a linha laranja)
     vazio = Image.new("RGB", (400, 300), (86, 105, 143))
     assert "Status" in _ler(tmp_path, vazio)["erro"]
+
+
+def test_formato_pelos_primeiros_bytes_e_nao_pelo_discord():
+    """Bug (07/12): o recorte do Win + Shift + S colado no Discord dava
+    "O print precisa ser PNG ou JPG": o tipo informado pelo Discord nao
+    batia. Agora vale o formato real do arquivo."""
+    png = list(open(os.path.join(DADOS, "status_zero.png"), "rb").read(16))
+    jpg = list(open(os.path.join(DADOS, "tela_cheia_ereb_verde.jpg"), "rb").read(16))
+    webp = list(b"RIFF") + [16, 0, 0, 0] + list(b"WEBPVP8 ")
+    r = _node(f"""return [{png}, {jpg}, {webp}, []].map((b) =>
+        m.formatoDaImagem(new Uint8Array(b)));""")
+    assert r == ["png", "jpeg", None, None]
 
 
 def test_numero_lido_vira_valor():
