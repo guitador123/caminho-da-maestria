@@ -21,6 +21,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 from card_personagem import CORES_RARIDADE, PECAS_VOID
 from config_app import ABA_PECAS, ROTULOS_COLUNAS
@@ -74,6 +76,7 @@ class JanelaPropriedades(ctk.CTkToplevel):
         self.resizable(False, False)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.bind("<Escape>", lambda e: self.fechar())
 

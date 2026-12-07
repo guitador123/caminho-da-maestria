@@ -296,8 +296,10 @@ Ideia de 05/12. Implementado em 05/12.
 - [x] Consertado (06/12): o Tab segue a ordem em que os campos foram **criados**, não a da tela. No "Criar conta" o E-mail foi criado depois das senhas, então o Tab ia de Nome de usuário direto para Senha e só chegava ao E-mail no fim. Agora cada modo sobe os campos na ordem da tela (`entrada.lift()` em `login.py`): Tab de cima para baixo e Shift+Tab ao contrário, nos 3 modos
 - [x] Teste: `tests/integracao/teste_login_tab.py` (aperta Tab e Shift+Tab de verdade nos 3 modos, ida e volta; falha no código antigo). Não usa o Supabase
 
-### 25. Telas adicionais abrindo em outro monitor
-- [ ] Qualquer tela adicional abre em outro monitor, ignorando em qual tela o app está posicionado. Deve abrir no mesmo monitor do app
+### 25. Telas adicionais abrindo em outro monitor ✅
+- [x] Consertado (07/12): as janelas extras só diziam o tamanho, e o Windows abria todas no monitor principal (em cascata a partir do canto). Agora `src/janelas.py` (`centralizar_no_app`) abre cada uma **no meio do app**, sem sair da área útil (sem a barra de tarefas) do monitor **dele**; janela mais alta que o app (ex.: Perfil 620x900) encosta no topo do monitor em vez de vazar
+- [x] Vale para: Personagem, Cartas/Pedra, Propriedades, Pet, Perfil, Level Chaser, Coleção de cartas, Missão rápida (painel), Andares do Void, Reconectar (senha offline) e a edição da tabela. O painel de doação já abria colado no app
+- [x] Testes: `tests/test_janelas.py` (conta com 2 monitores, monitor à esquerda com coordenada negativa, janela maior que o app) e `tests/integracao/teste_janelas_monitor.py` (põe o app no último monitor e abre as 9 janelas de verdade; no código antigo as 9 abriam no monitor principal)
 
 ### 26. Bot no Discord para atualizar os personagens
 - [ ] Pegar os dados dos personagens por um bot no Discord, enviar para o programa e salvar no banco de dados, sem precisar digitar os dados direto no aplicativo

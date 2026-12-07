@@ -52,6 +52,7 @@ SCRIPTS = [
     "teste_rolagem_suave.py",
     "teste_perfil.py",
     "teste_login_tab.py",
+    "teste_janelas_monitor.py",
     "teste_doacao.py",
     "teste_login_memo.py",
     "teste_versao.py",

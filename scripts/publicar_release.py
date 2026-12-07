@@ -66,12 +66,16 @@ def versoes_publicadas():
 
 
 def main():
-    if sys.argv[1:]:
+    # --mesma-versao: republica o numero atual com um commit novo (os .exe
+    # comparam pelo commit, entao quem esta na release anterior atualiza)
+    mesma_versao = "--mesma-versao" in sys.argv[1:]
+    if [a for a in sys.argv[1:] if a != "--mesma-versao"]:
         raise SystemExit("A versao agora vem de src/versao_app.py (nao "
-                         "passe argumentos). Suba o numero la e rode de novo.")
+                         "passe argumentos). Suba o numero la e rode de novo."
+                         " (Unica opcao: --mesma-versao)")
 
     from versao_app import VERSAO
-    if VERSAO in versoes_publicadas():
+    if VERSAO in versoes_publicadas() and not mesma_versao:
         raise SystemExit(
             f"ERRO: a versao {VERSAO} ja foi publicada.\n"
             "Suba o numero em src/versao_app.py (1.0.1 = correcao, "

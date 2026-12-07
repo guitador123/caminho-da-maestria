@@ -21,6 +21,8 @@ import tkinter as tk
 
 import customtkinter as ctk
 
+from janelas import centralizar_no_app
+
 import caminhos
 import supabase_db as db
 import tema_visual as tv
@@ -90,6 +92,7 @@ class JanelaPerfil(ctk.CTkToplevel):
         self.resizable(False, False)
         self.configure(fg_color=CORES["fundo"])
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
 
         self.status_var = tk.StringVar(value="")
         self.erro_var = tk.StringVar(value="")

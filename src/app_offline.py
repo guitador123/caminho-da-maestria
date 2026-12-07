@@ -15,6 +15,8 @@ Modo offline da tela principal (`GrandChaseApp` herda de `OfflineMixin`).
 from datetime import datetime
 
 import customtkinter as ctk
+
+from janelas import centralizar_no_app
 import pandas as pd
 
 import auth
@@ -275,6 +277,7 @@ class JanelaSenha(ctk.CTkToplevel):
         self.entrada.bind("<Return>", lambda _e: self.entrar())
         self.after(150, self.entrada.focus_set)
         self.transient(app)
+        centralizar_no_app(self, app)   # no monitor do app (item 25)
 
     def entrar(self):
         self.erro.configure(text="Conferindo…")
