@@ -188,6 +188,33 @@ class JanelaPerfil(ctk.CTkToplevel):
                       text_color=CORES["texto"], font=ctk.CTkFont(size=13),
                       command=self._trocar_senha).pack(side="left", padx=(8, 0))
 
+        # --- Discord (item 26) --------------------------------------------
+        self._secao(rolagem, "DISCORD")
+        self.discord_var = tk.StringVar(value="Conferindo…")
+        ctk.CTkLabel(rolagem, textvariable=self.discord_var, justify="left",
+                     wraplength=520, font=ctk.CTkFont(size=13),
+                     text_color=CORES["texto"]).pack(anchor="w", padx=4)
+        self.codigo_var = tk.StringVar(value="")
+        self.rotulo_codigo = ctk.CTkLabel(
+            rolagem, textvariable=self.codigo_var,
+            font=ctk.CTkFont(family="Consolas", size=24, weight="bold"),
+            text_color="#c4b5fd")         # aparece so com o codigo gerado
+        linha_discord = ctk.CTkFrame(rolagem, fg_color="transparent")
+        linha_discord.pack(fill="x", padx=4, pady=(6, 0))
+        self._linha_discord = linha_discord
+        self.botao_discord = ctk.CTkButton(
+            linha_discord, text="Vincular Discord", width=170, height=38,
+            corner_radius=8, fg_color="#5865f2", hover_color="#4752c4",
+            text_color="#ffffff", font=ctk.CTkFont(size=13, weight="bold"),
+            command=self._vincular_discord)
+        self.botao_discord.pack(side="left")
+        self.botao_desvincular = ctk.CTkButton(
+            linha_discord, text="Desvincular", width=110, height=38,
+            corner_radius=8, fg_color="#2a2440", hover_color="#372f52",
+            text_color=CORES["texto"], font=ctk.CTkFont(size=13),
+            command=self._desvincular_discord)
+        self.after(120, self._mostrar_discord)
+
         # --- sair ---------------------------------------------------------
         ctk.CTkButton(rolagem, text="SAIR DA CONTA (LOGOUT)", height=42,
                       corner_radius=8, fg_color="#4a1028", hover_color="#6b1739",
@@ -379,6 +406,53 @@ class JanelaPerfil(ctk.CTkToplevel):
         self.entrada_senha.delete(0, "end")
         self.erro_var.set("")
         self.status_var.set("Senha alterada.")
+
+    # ------------------------------------------------------ Discord (26) --
+    def _mostrar_discord(self):
+        """Mostra se a conta ja tem um Discord vinculado."""
+        if not getattr(self.app, "usar_supabase", False):
+            self.discord_var.set("Precisa de internet para vincular o Discord.")
+            self.botao_discord.configure(state="disabled")
+            return
+        nome = db.discord_vinculado(self.app.supabase, self.app.user_id)
+        self.botao_desvincular.pack_forget()
+        if nome is None:
+            self.discord_var.set("Bot do Discord ainda não disponível.")
+            self.botao_discord.configure(state="disabled")
+        elif nome:
+            self.discord_var.set(f"✓ Vinculado a {nome}. No Discord, mande "
+                                 "/status <personagem> com o print da tela de "
+                                 "Status.")
+            self.botao_discord.configure(text="Gerar novo código")
+            self.botao_desvincular.pack(side="left", padx=(8, 0))
+        else:
+            self.discord_var.set("Atualize os personagens mandando o print da "
+                                 "tela de Status para o bot no Discord.")
+            self.botao_discord.configure(text="Vincular Discord")
+
+    def _vincular_discord(self):
+        try:
+            codigo = db.gerar_codigo_discord(self.app.supabase)
+        except Exception as erro:
+            falha("gerar o codigo do Discord", erro)
+            self.erro_var.set("Não foi possível gerar o código agora.")
+            return
+        self.erro_var.set("")
+        self.codigo_var.set(f"/vincular {codigo[:3]} {codigo[3:]}")
+        self.rotulo_codigo.pack(anchor="w", padx=4, pady=(4, 0),
+                                before=self._linha_discord)
+        self.discord_var.set("Mande no Discord (vale 10 minutos):")
+        self.status_var.set("Depois de vincular, reabra esta janela para conferir.")
+
+    def _desvincular_discord(self):
+        erro = db.desvincular_discord(self.app.supabase, self.app.user_id)
+        if erro:
+            self.erro_var.set(f"Erro ao desvincular: {erro}")
+            return
+        self.codigo_var.set("")
+        self.rotulo_codigo.pack_forget()
+        self.status_var.set("Discord desvinculado.")
+        self._mostrar_discord()
 
     def _sair(self):
         self.app.fazer_logout()

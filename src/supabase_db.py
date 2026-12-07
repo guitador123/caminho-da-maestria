@@ -941,3 +941,40 @@ def ranking_da_guilda(supabase: Client) -> dict:
     dados = getattr(resp, "data", None) or {}
     return {"contas": list(dados.get("contas") or []),
             "personagens": list(dados.get("personagens") or [])}
+
+
+# ------------------------------------------------------ bot do Discord (26) --
+def gerar_codigo_discord(supabase: Client) -> str:
+    """Codigo de 6 digitos para o /vincular (vale 10 minutos). Levanta erro
+    se a funcao nao existir no banco (sql/discord_bot.sql)."""
+    resp = supabase.rpc("gerar_codigo_discord", {}).execute()
+    codigo = str(getattr(resp, "data", "") or "").strip().strip('"')
+    if not (len(codigo) == 6 and codigo.isdigit()):
+        raise RuntimeError(f"codigo inesperado: {codigo!r}")
+    return codigo
+
+
+def discord_vinculado(supabase: Client, user_id: str):
+    """O nome do Discord vinculado a conta, '' se nenhum, None se a tabela
+    nao existe (o SQL do bot ainda nao rodou) ou sem internet."""
+    try:
+        resp = (supabase.table("discord_vinculos")
+                .select("discord_nome").eq("user_id", user_id).execute())
+    except Exception as erro:
+        if "discord_vinculos" not in str(erro):
+            falha("ler o vinculo do Discord", erro)
+        return None
+    linhas = getattr(resp, "data", None) or []
+    if not linhas:
+        return ""
+    return str(linhas[0].get("discord_nome") or "seu Discord")
+
+
+def desvincular_discord(supabase: Client, user_id: str) -> str:
+    """Apaga o vinculo. Devolve '' ou a mensagem de erro."""
+    try:
+        supabase.table("discord_vinculos").delete().eq("user_id", user_id).execute()
+        return ""
+    except Exception as erro:
+        falha("desvincular o Discord", erro)
+        return str(erro)

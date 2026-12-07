@@ -303,6 +303,11 @@ Ideia de 05/12. Implementado em 05/12.
 
 ### 26. Bot no Discord para atualizar os personagens
 - [ ] Pegar os dados dos personagens por um bot no Discord, enviar para o programa e salvar no banco de dados, sem precisar digitar os dados direto no aplicativo
+- [x] Implementado (07/12), falta configurar e testar no Discord de verdade (`supabase/functions/bot-discord/LEIA-ME.md`): `/vincular <código>` (o código sai no app: Minha conta → Discord, vale 10 min) e `/status uno` + print da tela Status (1 subcomando por personagem; o Discord aceita até 25). O bot lê Ataque Total, Ataque, Ataque Especial, Crítico, Dano Crítico e Costas (cortado no print = mantém o do app), mostra só para a pessoa com a diferença para o valor atual e **Salvar / Corrigir / Cancelar**; nada é gravado sem o Salvar
+- [x] **Leitura gratuita (07/12):** sem IA nem serviço pago. A própria função compara cada dígito com modelos tirados de 2 prints (Zero: tela inteira em JPG e recorte em PNG). Aceita o print 1920x1080 ou o recorte do painel Status. Conferido no print do Uno, que não entrou na calibração. Recalibrar: `tools/calibrar_bot_discord.py`
+- [x] Banco: `sql/discord_bot.sql` (vínculos, códigos, leituras; RLS ligado, o app só vê e apaga o próprio vínculo). Edge Function `bot-discord` (confere a assinatura do Discord; lê o print sozinha). Comandos: `scripts/registrar_comandos_discord.py`
+- [x] Testes: `tests/test_bot_discord.py` (leitura dos 3 prints, tamanho errado, números, conferência, Corrigir, os 25 subcomandos, calibração em dia, app)
+- [ ] Level Chaser e Coleção pelo bot (`/conta`): falta o print da tela onde aparecem
 
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
