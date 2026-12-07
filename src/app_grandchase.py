@@ -39,6 +39,7 @@ from app_atualizacao import AtualizacaoMixin  # botao da versao (atualizar)
 from app_evolucao import EvolucaoMixin        # pagina "Evolucao semanal"
 from app_offline import OfflineMixin          # copia local e sincronia
 from app_paginas import PaginasMixin          # guias: Maestria/Guilda/Evolucao
+from app_discord import DiscordMixin          # o bot do Discord salvou: atualiza
 from rolagem import RolagemSuave              # roda do mouse suave
 from dados_app import COLUNA_PET, STATUS_PERSONAGEM, _decimal
 
@@ -87,7 +88,8 @@ _registrar = registrar
 
 class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     MissaoMixin, CartoesMixin, AtualizacaoMixin,
-                    EvolucaoMixin, OfflineMixin, PaginasMixin, ctk.CTk):
+                    EvolucaoMixin, OfflineMixin, PaginasMixin, DiscordMixin,
+                    ctk.CTk):
     def __init__(self, user=None, supabase=None, offline=False):
         super().__init__()
         # lido na criacao (os testes ligam app_grandchase.MOSTRAR_TABELA antes)
@@ -180,6 +182,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         # Carrega dados automaticamente
         if self.usar_supabase:
             self.carregar_do_supabase()
+            # o bot do Discord salvou um personagem: o card se atualiza sozinho
+            self._iniciar_aviso_discord()
             # 1o login depois do reset de quarta: abre a evolucao sozinha
             self.after(1500, self._verificar_resumo_semanal)
         elif self.excel_path:

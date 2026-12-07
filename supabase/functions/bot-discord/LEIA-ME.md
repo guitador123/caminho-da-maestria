@@ -68,9 +68,14 @@ Depois disso, o token do bot não é mais necessário: pode apagar do Bloco de N
 1. No app: **Minha conta → Discord → Vincular Discord**. Aparece `/vincular 123 456`.
 2. No Discord: `/vincular` e o código (vale 10 minutos).
 3. No Discord: `/status uno` e anexe o print da tela Status. Confira o que o bot leu e aperte **Salvar**.
-4. Feche e abra o app: o Uno mostra os valores novos.
+4. Com o app aberto, em até uns 10 segundos o card do Uno mostra os valores novos, sozinho.
 
 ---
+
+## Atualizar (quem já configurou antes da 1.8.6)
+
+1. Rode de novo o `sql/discord_bot.sql` inteiro no SQL Editor (pode rodar quantas vezes quiser).
+2. Publique de novo a função: cole o `index.ts` novo no editor da `bot-discord` → **Deploy**.
 
 ## Se algo der errado
 
@@ -100,5 +105,5 @@ Os modelos dos dígitos saem dos prints em `tests/dados/bot_discord/`. Se o jogo
 
 - O **Dano nas Costas** costuma sair cortado no print: quando não aparece inteiro, o bot mantém o valor do app e avisa.
 - A janela **Corrigir** tem 5 campos (limite do Discord): Ataque Total, Ataque, Ataque Especial, Crítico e Dano Crítico.
-- Se o app estiver aberto quando o bot salvar, o app só mostra os valores novos ao ser aberto de novo. Se a pessoa editar o mesmo personagem no app antes disso, o que ela salvar no app vale.
+- Com o app aberto, ele confere a cada 10 segundos se o bot salvou algo e atualiza só o card daquele personagem (edições ainda não salvas de outros personagens continuam). Precisa do `sql/discord_bot.sql` atualizado (colunas `ultima_gravacao` e `ultimo_personagem`).
 - O `/status` tem 1 subcomando por personagem (`/status uno`). O Discord aceita até 25: um 26º personagem precisa de outro comando.

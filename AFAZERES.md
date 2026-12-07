@@ -307,6 +307,7 @@ Ideia de 05/12. Implementado em 05/12.
 - [x] **Leitura gratuita (07/12):** sem IA nem serviço pago. A própria função compara cada dígito com modelos tirados de 2 prints (Zero: tela inteira em JPG e recorte em PNG). Aceita o print 1920x1080 ou o recorte do painel Status. Conferido no print do Uno, que não entrou na calibração. Recalibrar: `tools/calibrar_bot_discord.py`
 - [x] Banco: `sql/discord_bot.sql` (vínculos, códigos, leituras; RLS ligado, o app só vê e apaga o próprio vínculo). Edge Function `bot-discord` (confere a assinatura do Discord; lê o print sozinha). Comandos: `scripts/registrar_comandos_discord.py`
 - [x] Testes: `tests/test_bot_discord.py` (leitura dos 3 prints, tamanho errado, números, conferência, Corrigir, os 25 subcomandos, calibração em dia, app)
+- [x] **App ao vivo (07/12):** ao apertar Salvar no Discord, o bot marca a hora em `discord_vinculos.ultima_gravacao`; o app aberto confere a cada 10 s (em segundo plano) e atualiza só o card daquele personagem, sem mexer em edições não salvas (`src/app_discord.py`; testes em `tests/test_bot_discord.py` e `tests/integracao/teste_discord_ao_vivo.py`). Precisa rodar de novo o `sql/discord_bot.sql` e publicar a função de novo
 - [ ] Level Chaser e Coleção pelo bot (`/conta`): falta o print da tela onde aparecem
 
 ### 13. Histórico de evolução ✅

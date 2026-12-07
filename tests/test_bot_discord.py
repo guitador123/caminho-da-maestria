@@ -260,3 +260,107 @@ def test_app_gera_codigo_e_le_o_vinculo():
         _SbFalso(erro='relation "discord_vinculos" does not exist'), "u") is None
     sb = _SbFalso()
     assert db.desvincular_discord(sb, "u") == "" and sb.apagou
+
+
+# ------------------------------- o app se atualiza quando o bot salva -----
+class _SbAviso:
+    def __init__(self, linhas=None, erro=None):
+        self.linhas, self.erro = linhas or [], erro
+
+    def table(self, _nome):
+        return self
+
+    def select(self, *_a):
+        return self
+
+    def eq(self, *_a):
+        return self
+
+    def execute(self):
+        if self.erro:
+            raise RuntimeError(self.erro)
+        return _Resp(self.linhas)
+
+
+def test_marca_da_ultima_gravacao_do_bot():
+    import supabase_db as db
+    sb = _SbAviso([{"ultima_gravacao": "2026-12-07T10:00:00Z",
+                    "ultimo_personagem": "Uno"}])
+    assert db.aviso_discord(sb, "u") == "2026-12-07T10:00:00Z|Uno"
+    assert db.aviso_discord(_SbAviso([]), "u") == ""          # sem Discord
+    assert db.aviso_discord(_SbAviso([{"ultima_gravacao": None}]), "u") == ""
+    # SQL antigo (sem a coluna): None, e o app para de conferir
+    assert db.aviso_discord(_SbAviso(
+        erro="column discord_vinculos.ultima_gravacao does not exist"), "u") is None
+    with pytest.raises(RuntimeError):                          # sem internet
+        db.aviso_discord(_SbAviso(erro="ConnectError"), "u")
+
+
+class _AppFalso:
+    """So o que o DiscordMixin usa do app."""
+
+    def __init__(self):
+        import pandas as pd
+        from app_discord import DiscordMixin
+        from config_app import ABA_GERAL
+        self.__class__ = type("App", (_AppFalso, DiscordMixin), {})
+        geral = pd.DataFrame({"Nome": ["Uno", "Zero"], "Poder": [100, 200],
+                              "Ataque": [10, 20], "Ataque Especial": [5, 6],
+                              "Acerto Crítico %": [1.5, 2.5],
+                              "Dano Crítico %": [3.0, 4.0],
+                              "Dano nas Costas %": [9.0, 9.0]})
+        self.dfs = {ABA_GERAL: geral}
+        self.originals = {ABA_GERAL: geral.copy()}
+        self.modified = False
+        self.redesenhados, self.copias, self.avisos, self.agendados = [], [], [], []
+        self.buscados = []
+
+    def _atualizar_card(self, nome):
+        self.redesenhados.append(nome)
+
+    def _guardar_copia(self, pendente):
+        self.copias.append(pendente)
+
+    def status(self, texto):
+        self.avisos.append(texto)
+
+    def after(self, _ms, funcao):
+        self.agendados.append(funcao)
+
+    def _buscar_do_discord(self, nome):
+        self.buscados.append(nome)
+
+
+def test_so_uma_marca_nova_busca_o_personagem():
+    app = _AppFalso()
+    app._marca_discord = None
+    app._marca_discord_lida(True, "t1|Uno")       # 1a leitura: so guarda
+    app._marca_discord_lida(True, "t1|Uno")       # igual: nada
+    assert app.buscados == []
+    app._marca_discord_lida(True, "t2|Zero")      # o bot salvou o Zero
+    assert app.buscados == ["Zero"]
+    app._marca_discord_lida(False, None)          # sem internet: tenta depois
+    assert len(app.agendados) == 4
+    app._marca_discord_lida(True, None)           # SQL antigo: para
+    assert len(app.agendados) == 4
+
+
+def test_valores_do_bot_vao_para_o_card_e_para_os_originais():
+    from config_app import ABA_GERAL
+    app = _AppFalso()
+    app.modified = True                           # outra edicao ainda nao salva
+    app.dfs[ABA_GERAL].loc[1, "Ataque"] = 999
+    novos = {"poder": 1909713, "ataque": 45368, "ataque_especial": 31658,
+             "critico": 120.52, "dano_critico": 1074.6, "dano_costas": None}
+    assert app._aplicar_do_discord("Uno", novos) is True
+    for tabela in (app.dfs[ABA_GERAL], app.originals[ABA_GERAL]):
+        uno = tabela[tabela["Nome"] == "Uno"].iloc[0]
+        assert uno["Poder"] == 1909713 and uno["Ataque"] == 45368
+        assert uno["Acerto Crítico %"] == 120.52
+        assert uno["Dano nas Costas %"] == 9.0    # o bot nao mandou: fica
+    # a edicao nao salva do Zero continua (so no df, nao nos originais)
+    assert app.dfs[ABA_GERAL].loc[1, "Ataque"] == 999
+    assert app.originals[ABA_GERAL].loc[1, "Ataque"] == 20
+    assert app.redesenhados == ["Uno"] and app.copias == [True]
+    assert "Uno" in app.avisos[-1]
+    assert app._aplicar_do_discord("Uno", {}) is False
