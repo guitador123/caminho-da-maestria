@@ -308,7 +308,7 @@ class CardPersonagem:
 
     def __init__(self, canvas, x, y, dados, ao_abrir=None, pasta_retratos=None,
                  escala=1.0, ao_missao=None, ao_cartas=None, ao_pet=None,
-                 ao_propriedades=None, ao_vista=None):
+                 ao_propriedades=None, ao_vista=None, ao_despertar=None):
         self.canvas = canvas
         self.x0 = x
         self.y0 = y
@@ -325,6 +325,8 @@ class CardPersonagem:
         # vista trocou (o app poe a barra de guias de volta no topo)
         self.ao_propriedades = ao_propriedades
         self.ao_vista = ao_vista
+        # Despertar e Libertacao (edicao rapida, 11/12): (nome)
+        self.ao_despertar = ao_despertar
         # o clique numa peca com cartas NAO abre a edicao do personagem
         # (o Tk chama os handlers de TODAS as tags do item)
         self._clique_tratado = False
@@ -451,6 +453,13 @@ class CardPersonagem:
         self._clique_tratado = True
         if self.ao_propriedades:
             self.ao_propriedades(self.dados.get("nome"), peca)
+
+    def _clicar_despertar(self):
+        """Clique num bloco DESPERTAR/LIBERTACAO: abre a edicao rapida
+        deles (e nao a do personagem)."""
+        self._clique_tratado = True
+        if self.ao_despertar:
+            self.ao_despertar(self.dados.get("nome"))
 
     def _clicar_pet(self):
         """Clique na faixa do pet: abre a edicao rapida dele (e nao a do
@@ -1151,6 +1160,19 @@ class CardPersonagem:
                          font=self.f(12, "bold"), fill=cor, anchor="nw")
         self.create_text(MARGEM + 14, y + lay["bloco_texto_y"], text=texto,
                          font=self.f(12, "bold"), fill=CORES["texto"], anchor="nw")
+        if self.ao_despertar:
+            # area clicavel do bloco inteiro (como a faixa do pet)
+            tag = f"{self.tag}_despertar"
+            largura = LARGURA - MARGEM * 2
+            area = Image.new("RGBA", (max(1, int(largura * self.s)),
+                                      max(1, int(lay["bloco_h"] * self.s))),
+                             (0, 0, 0, 0))
+            self.create_image(MARGEM, y, anchor="nw", tags=(tag,),
+                              image=self._img(f"area_{titulo}", area))
+            self.canvas.tag_bind(tag, "<Enter>",
+                                 lambda e: self.canvas.configure(cursor="hand2"))
+            self.canvas.tag_bind(tag, "<Button-1>",
+                                 lambda e: self._clicar_despertar())
 
     # ------------------------------------------------------- equipamentos --
     def _desenhar_equipamentos(self):
