@@ -436,6 +436,7 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     ao_missao=self.alternar_missao_rapida,
                     ao_cartas=self._abrir_cartas,
                     ao_pet=self._abrir_pet,
+                    ao_despertar=self._abrir_despertar,
                     ao_propriedades=self._abrir_propriedades,
                     ao_vista=lambda _nome: self._elevar_abas())
                 self.cards_personagem.append(card)
@@ -500,6 +501,22 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         except Exception as e:
             falha("[Propriedades] abrir a edicao", e)
             self.status(f"Erro ao abrir as propriedades de {nome}: {e}")
+            return None
+
+    def _abrir_despertar(self, nome):
+        """Edicao rapida do Despertar e da Libertacao (11/12)."""
+        try:
+            from janela_despertar import JanelaDespertar
+            atual = getattr(self, "_janela_despertar", None)
+            if atual is not None and atual.winfo_exists():
+                atual.mostrar(nome)
+                atual.lift()
+                return atual
+            self._janela_despertar = JanelaDespertar(self, nome)
+            return self._janela_despertar
+        except Exception as e:
+            falha("[Despertar] abrir a edicao", e)
+            self.status(f"Erro ao abrir o Despertar de {nome}: {e}")
             return None
 
     def _abrir_pet(self, nome):

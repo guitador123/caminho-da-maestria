@@ -54,6 +54,7 @@ SCRIPTS = [
     "teste_login_tab.py",
     "teste_janelas_monitor.py",
     "teste_discord_ao_vivo.py",
+    "teste_despertar.py",
     "teste_doacao.py",
     "teste_login_memo.py",
     "teste_versao.py",

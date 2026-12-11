@@ -311,6 +311,12 @@ Ideia de 05/12. Implementado em 05/12.
 - [x] **Bugs vistos no uso (07/12):** (1) o recorte do Win + Shift + S dava "O print precisa ser PNG ou JPG": o formato agora vem dos primeiros bytes do arquivo (e, se não for PNG/JPG, o Discord converte para PNG); (2) o crítico **verde** não era lido no print inteiro em JPG: a lâmpada amarela ao lado subia o limiar e o JPG borra o verde. Agora o limiar é medido só no número, o verde tem corte mais baixo, dígitos partidos em 2 são juntados, o "%" sai pela posição e a vírgula dos percentuais vem da regra das 2 casas. Testes com o print do Ereb (PNG e JPG qualidade 90, a do jogo)
 - [ ] Level Chaser e Coleção pelo bot (`/conta`): falta o print da tela onde aparecem
 
+### 27. Edição rápida do Despertar e da Libertação no card ✅
+Ideia de 11/12. Escolhida a **opção A** (janela rápida, como a do Pet).
+- [x] Clicar no bloco DESPERTAR ou LIBERTAÇÃO do card abre `src/janela_despertar.py` (e não a edição do personagem): − / + nos 4 contadores (Núcleos 0–13 e Épicos+ 0–9 do Despertar; Núcleos 0–9 e Épicos+ 0–4 da Libertação), o **Estado** (FALSO / VERDADEIRO / INEXISTENTE) e **Completar tudo** (tudo no máximo; o Estado vira VERDADEIRO, menos se for INEXISTENTE)
+- [x] Setas ‹ › trocam de personagem sem fechar; cada clique vale na hora no card; fechar salva. Mesmo formato da janela do personagem (Despertar "13 / 13", Libertação só o número)
+- [x] Testes: `tests/test_despertar.py` e `tests/integracao/teste_despertar.py` (clique de verdade no bloco, −/+, completar, setas; não grava no banco)
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login
