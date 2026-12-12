@@ -73,9 +73,37 @@ def centralizar_no_app(janela, app):
         except Exception:
             falha("area do monitor do app")
             area = None
+        if area and altura > area[3] - area[1] - 8:
+            # com a escala do Windows (125%, 150%) uma janela alta (ex.:
+            # Minha conta, 900) passava da tela: cabe na area util
+            altura = area[3] - area[1] - 8
+            escala = getattr(janela, "_get_window_scaling", lambda: 1.0)() or 1.0
+            logica_w = getattr(janela, "_current_width", round(largura / escala))
+            janela.geometry(f"{logica_w}x{round(altura / escala)}")
         x, y = posicao_centralizada(caixa, largura, altura, area)
         janela.geometry(f"+{x}+{y}")
     except tk.TclError:
         pass                          # janela ja fechada
     except Exception:
         falha("centralizar janela no app")
+
+
+def posicionar_widget(widget, x, y, largura, altura, contexto="posicionar widget"):
+    """Poe um widget do CustomTkinter em pixels DE VERDADE (os mesmos do
+    canvas). O CustomTkinter multiplica posicao e tamanho pela escala do
+    Windows (125%, 150%...): sem dividir aqui, com a escala acima de 100% os
+    campos saiam para baixo/direita do que o canvas desenhou (visto no Login
+    de um membro, 11/12)."""
+    try:
+        escala = float(widget._get_widget_scaling())
+    except Exception:
+        escala = 1.0
+    escala = escala if escala > 0 else 1.0
+    try:
+        widget.configure(width=max(1, round(largura / escala)),
+                         height=max(1, round(altura / escala)))
+    except tk.TclError:
+        return                        # janela ja fechada
+    except Exception:
+        falha(contexto)
+    widget.place(x=round(x / escala), y=round(y / escala))
