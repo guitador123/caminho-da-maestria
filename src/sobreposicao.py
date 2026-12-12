@@ -1,0 +1,706 @@
+# -*- coding: utf-8 -*-
+"""
+Sobreposicao no jogo (Fase 1, painel A, 11/12).
+
+Um painel pequeno e transparente por cima do Grand Chase com o personagem,
+o Ataque Total, as 7 dungeons semanais (clique marca/desmarca) e o status.
+
+Como funciona (e o que NAO faz):
+- e uma janela do proprio app, sem borda e sempre por cima. Ela so le a
+  POSICAO da janela do jogo (titulo "GrandChase ..."): nao tira print, nao
+  le a memoria e nao mexe no processo do jogo
+- clicar no painel nao tira o foco do jogo (WS_EX_NOACTIVATE)
+- aparece so com o jogo na frente; com o app ou outra janela na frente,
+  some sozinha. Ligar/desligar fica em Minha conta (preferencia deste PC)
+- desligada, nada roda
+
+Fase 2 (11/12): com a janela Status do jogo aberta, o painel le os numeros
+(o mesmo leitor do bot do Discord, src/leitor_status.py) e oferece salvar
+no personagem escolhido no painel. Para isso ele tira um print SO da area do
+painel Status (como um programa de captura de tela), a cada ~1,6 s e so com
+o jogo na frente, em qualquer resolucao 16:9 (a area e escalada na
+proporcao e ampliada/reduzida para a escala de 1920x1080). A leitura completa so roda quando a linha
+laranja do Ataque Total aparece e a imagem mudou. Pode ser desligada em
+Minha conta ("Ler o status na tela").
+
+Fase 3 (11/12): o painel reconhece o personagem pelo icone do canto
+inferior esquerdo do jogo (src/identificar_personagem.py) e troca sozinho
+quando ele muda. Icone que ainda nao conhece: o painel oferece "Estou
+jogando com <nome>" para guardar (uma vez por personagem, neste PC).
+"""
+
+import json
+import os
+import re
+import sys
+import tkinter as tk
+
+from PIL import Image, ImageDraw, ImageTk
+
+from registro import falha
+
+ARQUIVO = "sobreposicao.json"
+TITULO_DO_JOGO = re.compile(r"^\s*grand\s*chase", re.I)
+INTERVALO_MS = 400                  # acompanhar a janela do jogo
+LARGURA = 270
+OPACIDADE_PARADA = 0.72
+OPACIDADE_MOUSE = 0.96
+FUNDO = "#100d1e"
+CORES = {"texto": "#f2f0fa", "suave": "#bdb7d8", "fraco": "#8f8aad",
+         "roxo": "#a78bfa", "verde": "#22c55e", "ouro": "#f5c451",
+         "linha": "#2b2545", "hover": "#231d3a"}
+
+
+# ------------------------------------------------------- preferencias ----
+def _pasta():
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    pasta = os.path.join(base, "Caminho da Maestria")
+    os.makedirs(pasta, exist_ok=True)
+    return pasta
+
+
+def ler_prefs():
+    padrao = {"ligada": False, "personagem": "", "dx": -16, "dy": 140,
+              "recolhida": False, "ler_status": True}
+    try:
+        with open(os.path.join(_pasta(), ARQUIVO), encoding="utf-8") as arq:
+            padrao.update(json.load(arq))
+    except FileNotFoundError:
+        pass
+    except Exception:
+        falha("ler as preferencias da sobreposicao")
+    return padrao
+
+
+def salvar_prefs(prefs):
+    try:
+        with open(os.path.join(_pasta(), ARQUIVO), "w", encoding="utf-8") as arq:
+            json.dump(prefs, arq, ensure_ascii=False)
+    except Exception:
+        falha("salvar as preferencias da sobreposicao")
+
+
+# -------------------------------------------------- janela do jogo -------
+def posicao_do_painel(jogo, largura, dx, dy):
+    """(x, y) do painel: dx e a distancia da borda DIREITA do jogo (negativo
+    = para dentro), dy a do topo. Nunca sai de cima do jogo."""
+    gx, gy, gw, gh = jogo
+    x = gx + gw + dx - largura
+    y = gy + dy
+    x = max(gx, min(x, gx + gw - largura))
+    y = max(gy, min(y, gy + gh - 60))
+    return int(x), int(y)
+
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+    _u32 = ctypes.windll.user32
+    _u32.GetForegroundWindow.restype = wintypes.HWND
+    _u32.GetParent.restype = wintypes.HWND
+    _u32.GetParent.argtypes = [wintypes.HWND]
+    _ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _titulo(hwnd):
+        n = _u32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(n + 1)
+        _u32.GetWindowTextW(hwnd, buf, n + 1)
+        return buf.value
+
+    def pid_da_janela(hwnd):
+        pid = wintypes.DWORD()
+        _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        return pid.value
+
+    def achar_jogo():
+        """A janela principal do Grand Chase (ou None)."""
+        achada = []
+        meu = os.getpid()
+
+        def ver(hwnd, _l):
+            if (_u32.IsWindowVisible(hwnd) and TITULO_DO_JOGO.match(_titulo(hwnd))
+                    and pid_da_janela(hwnd) != meu):
+                achada.append(hwnd)
+                return False
+            return True
+        _u32.EnumWindows(_ENUM(ver), 0)
+        return achada[0] if achada else None
+
+    def area_do_jogo(hwnd):
+        """(x, y, largura, altura) da area do jogo na tela; None se
+        minimizado ou fechado."""
+        if not hwnd or not _u32.IsWindow(hwnd) or _u32.IsIconic(hwnd):
+            return None
+        r = wintypes.RECT()
+        if not _u32.GetClientRect(hwnd, ctypes.byref(r)):
+            return None
+        p = wintypes.POINT(0, 0)
+        _u32.ClientToScreen(hwnd, ctypes.byref(p))
+        if r.right <= 0 or r.bottom <= 0:
+            return None
+        return p.x, p.y, r.right, r.bottom
+
+    def em_primeiro_plano():
+        return _u32.GetForegroundWindow()
+
+    def sem_roubar_foco(janela):
+        """Clicar no painel nao tira o foco do jogo; fora da barra de tarefas."""
+        hwnd = _u32.GetParent(janela.winfo_id()) or janela.winfo_id()
+        GWL_EXSTYLE, NOACTIVATE, TOOLWINDOW = -20, 0x08000000, 0x00000080
+        estilo = _u32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        _u32.SetWindowLongW(hwnd, GWL_EXSTYLE, estilo | NOACTIVATE | TOOLWINDOW)
+        return hwnd
+else:                                   # (o app e so para Windows)
+    def pid_da_janela(_h): return 0
+    def achar_jogo(): return None
+    def area_do_jogo(_h): return None
+    def em_primeiro_plano(): return None
+    def sem_roubar_foco(janela): return janela.winfo_id()
+
+
+def deve_aparecer(jogo, area, frente, pid_frente, meu_pid, app_hwnd):
+    """Regra de quando o painel aparece: o jogo aberto (nao minimizado) e,
+    na frente, o proprio jogo ou uma janelinha nossa (ex.: os andares do
+    Void) - mas nao o app principal."""
+    if not jogo or area is None:
+        return False
+    if frente == jogo:
+        return True
+    return pid_frente == meu_pid and frente != app_hwnd
+
+
+# ---------------------------------------------- fase 2: status na tela ----
+# a area do painel Status dentro do jogo em 1920x1080 (x, y, largura, altura)
+AREA_DO_STATUS = (50, 690, 405, 310)
+CICLOS_DO_STATUS = 4                 # le a cada 4 x 0,4 s = 1,6 s
+CICLOS_DO_ICONE = 5                  # icone do personagem: a cada 2 s
+CAMPOS_DO_STATUS = [("ataque_total", "poder", "Ataque Total", False),
+                    ("ataque", "ataque", "Ataque", False),
+                    ("ataque_especial", "ataque_especial", "Ataque Especial", False),
+                    ("critico", "critico", "Acerto Crítico", True),
+                    ("dano_critico", "dano_critico", "Dano Crítico", True),
+                    ("dano_costas", "dano_costas", "Dano nas Costas", True)]
+
+
+def caixa_do_status(jogo):
+    """Onde fica o painel Status na tela. O jogo poe a interface no mesmo
+    lugar na proporcao: vale para qualquer resolucao 16:9 (1128x634 a
+    2560x1440). Outra proporcao: None."""
+    import leitor_status
+    if jogo is None or not leitor_status.eh_16_9(*jogo[2:]):
+        return None
+    gx, gy, gw, gh = jogo
+    x, y, w, h = AREA_DO_STATUS
+    x1, y1, x2, y2 = leitor_status.escalar_caixa((x, y, x + w, y + h), gw, gh)
+    return gx + x1, gy + y1, gx + x2, gy + y2
+
+
+def tem_ataque_total(rgb):
+    """Teste rapido: a linha laranja do Ataque Total esta no recorte?"""
+    r, g, b = (rgb[..., i].astype(int) for i in range(3))
+    laranja = (r > 200) & (b < 100) & (g > 130) & (g < 215)
+    return int(laranja.sum()) > 60
+
+
+def _formatar(valor, percentual):
+    if percentual:
+        return f"{valor:.2f}".replace(".", ",") + "%"
+    return f"{int(valor):,}".replace(",", ".")
+
+
+def diferencas(leitura, dados):
+    """[(rotulo, valor lido, diferenca em texto, mudou)] dos campos lidos."""
+    linhas = []
+    for chave, coluna, rotulo, pct in CAMPOS_DO_STATUS:
+        novo = leitura.get(chave)
+        if novo is None:
+            continue
+        atual = float((dados or {}).get(coluna) or 0)
+        d = round(float(novo) - atual, 2)
+        if d == 0:
+            texto = "igual"
+        elif not atual:
+            texto = "novo"
+        else:
+            texto = ("+" if d > 0 else "−") + _formatar(abs(d), pct)
+        linhas.append((rotulo, _formatar(novo, pct), texto, d != 0))
+    return linhas
+
+
+def aplicar_no_app(app, nome, leitura):
+    """Grava os valores lidos no personagem (como a edicao do app: conta
+    alterada, card na hora e salvamento)."""
+    from config_app import ABA_GERAL
+    from dados_app import _coluna_no_df
+    df = app.dfs.get(ABA_GERAL)
+    if df is None or df.empty:
+        return False
+    col_nome = _coluna_no_df(df, "character_name") or "Nome"
+    linha = df[col_nome].astype(str) == str(nome)
+    if not linha.any():
+        return False
+    for chave, coluna, _r, pct in CAMPOS_DO_STATUS:
+        valor = leitura.get(chave)
+        col = _coluna_no_df(df, coluna)
+        if valor is None or col is None:
+            continue
+        if pct and df[col].dtype != object:
+            df[col] = df[col].astype(float)
+        df.loc[linha, col] = valor
+    app._marcar_modificado()
+    app._atualizar_card(str(nome))
+    if getattr(app, "usar_supabase", False):
+        app.salvar_supabase()
+    app.status(f"{nome}: status salvo pela sobreposição.")
+    return True
+
+
+# ------------------------------------------------------------- painel ----
+class Sobreposicao(tk.Toplevel):
+    """O painel por cima do jogo."""
+
+    def __init__(self, app, prefs=None):
+        super().__init__(app)
+        self.app = app
+        self.prefs = prefs or ler_prefs()
+        self.withdraw()
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        self.attributes("-alpha", OPACIDADE_PARADA)
+        self.configure(bg=FUNDO)
+        self.canvas = tk.Canvas(self, bg=FUNDO, highlightthickness=1,
+                                highlightbackground="#4c3d86", bd=0,
+                                width=LARGURA, height=100)
+        self.canvas.pack(fill="both", expand=True)
+        self.canvas.bind("<Enter>", lambda e: self.attributes("-alpha", OPACIDADE_MOUSE))
+        self.canvas.bind("<Leave>", lambda e: self._ao_sair())
+        self._fotos = {}
+        self._assinatura = None
+        self._jogo = None
+        self._visivel = False
+        self._arrasto = None
+        self._ciclo = 0
+        self._leitura = None             # status lido na tela (fase 2)
+        self._ultima_leitura = None
+        self._ignorada = None
+        self._ultimo_recorte = None
+        self._icone = None               # fase 3: o icone do canto do jogo
+        self._icone_hash = None
+        self._detectado = None
+        self._desconhecido = 0           # vezes seguidas com icone nao reconhecido
+        self.update_idletasks()
+        self.hwnd = sem_roubar_foco(self)
+        self.nome = self._personagem_inicial()
+        self._agendado = self.after(50, self._acompanhar)
+
+    # ------------------------------------------------------------ dados --
+    def _nomes(self):
+        return [str(c.dados.get("nome"))
+                for c in getattr(self.app, "cards_personagem", [])]
+
+    def _personagem_inicial(self):
+        nomes = self._nomes()
+        for nome in (self.prefs.get("personagem"),
+                     getattr(self.app, "ultimo_personagem_missao", None)):
+            if nome and str(nome) in nomes:
+                return str(nome)
+        return nomes[0] if nomes else ""
+
+    def _dados(self):
+        try:
+            return self.app._dados_personagem(self.nome) if self.nome else None
+        except Exception as erro:
+            falha("[Sobreposicao] ler o personagem", erro)
+            return None
+
+    # ------------------------------------------------------------- tela --
+    def _texto(self, x, y, texto, tam, cor, peso="normal", ancora="nw", tags=()):
+        return self.canvas.create_text(x, y, text=texto, fill=cor, anchor=ancora,
+                                       font=("Segoe UI", tam, peso), tags=tags)
+
+    def _retrato(self, lado):
+        chave = (self.nome, lado)
+        if chave not in self._fotos:
+            try:
+                import caminhos
+                arq = os.path.join(caminhos.assets_dir(), "assets", "personagens",
+                                   f"{self.nome.lower()}.png")
+                img = Image.open(arq).convert("RGBA").resize((lado, lado), Image.LANCZOS)
+                mascara = Image.new("L", (lado, lado), 0)
+                ImageDraw.Draw(mascara).ellipse((0, 0, lado - 1, lado - 1), fill=255)
+                redonda = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+                redonda.paste(img, (0, 0), mascara)
+                self._fotos[chave] = ImageTk.PhotoImage(redonda, master=self)
+            except Exception:
+                self._fotos[chave] = None
+        return self._fotos[chave]
+
+    def _botao(self, x, y, texto, acao, tag, largura=22):
+        self.canvas.create_rectangle(x, y, x + largura, y + 22, fill="#2a2440",
+                                     outline="", tags=(tag,))
+        self._texto(x + largura / 2, y + 11, texto, 11, CORES["texto"], "bold",
+                    "center", tags=(tag,))
+        self.canvas.tag_bind(tag, "<Button-1>", lambda e: acao())
+        self.canvas.tag_bind(tag, "<Enter>", lambda e: self.canvas.configure(cursor="hand2"))
+        self.canvas.tag_bind(tag, "<Leave>", lambda e: self.canvas.configure(cursor=""))
+
+    def desenhar(self):
+        from card_personagem import DUNGEONS, _verdadeiro
+        from dados_app import abreviar_ataque, formatar_percentual
+        c = self.canvas
+        c.delete("all")
+        dados = self._dados() or {"nome": self.nome}
+        w = LARGURA
+        # --- topo: arrastar, retrato, nome, setas -----------------------
+        c.create_rectangle(0, 0, w, 64, fill=FUNDO, outline="", tags=("arrastar",))
+        foto = self._retrato(42)
+        if foto:
+            c.create_image(10, 10, image=foto, anchor="nw", tags=("arrastar",))
+        self._texto(60, 9, self.nome or "Sem personagem", 14, CORES["texto"], "bold",
+                    tags=("arrastar",))
+        poder = int(dados.get("poder") or 0)
+        self._texto(60, 34, f"Ataque Total {poder:,}".replace(",", "."), 10,
+                    CORES["ouro"], "bold", tags=("arrastar",))
+        for evento, func in (("<Button-1>", self._comecar_arrasto),
+                             ("<B1-Motion>", self._arrastar),
+                             ("<ButtonRelease-1>", self._soltar)):
+            c.tag_bind("arrastar", evento, func)
+        self._botao(w - 78, 8, "‹", lambda: self.andar(-1), "seta_esq")
+        self._botao(w - 52, 8, "›", lambda: self.andar(1), "seta_dir")
+        self._botao(w - 26, 8, "–", self.recolher, "recolher", 20)
+        if self.prefs.get("recolhida"):
+            semanais = dados.get("semanais") or {}
+            feitas = sum(1 for chave, _r in DUNGEONS if _verdadeiro(semanais.get(chave)))
+            self._texto(60, 50, f"Semanais {feitas}/{len(DUNGEONS)}", 9, CORES["suave"],
+                        tags=("arrastar",))
+            self._ajustar(70)
+            return
+        topo_fim = 66
+        if self._detectado and self._detectado == self.nome:
+            self._texto(w - 10, 38, "● detectado", 8, CORES["verde"], "bold", "ne")
+        elif self._detectado is None and self._desconhecido >= 2 and self._icone is not None:
+            # icone que o painel ainda nao conhece: ensinar (1 vez por personagem)
+            self._texto(10, 70, "Não reconheci o personagem no jogo.", 8, CORES["suave"])
+            self._botao(10, 86, f"Estou jogando com {self.nome}", self.ensinar_icone,
+                        "ensinar", w - 20)
+            topo_fim = 116
+        c.create_line(10, topo_fim, w - 10, topo_fim, fill=CORES["linha"])
+        # --- semanais (clique marca/desmarca) ---------------------------
+        semanais = dados.get("semanais") or {}
+        feitas = sum(1 for chave, _r in DUNGEONS if _verdadeiro(semanais.get(chave)))
+        self._texto(10, topo_fim + 6, f"SEMANAIS  {feitas}/{len(DUNGEONS)}", 9,
+                    CORES["roxo"], "bold")
+        y = topo_fim + 28
+        for chave, rotulo in DUNGEONS:
+            feito = _verdadeiro(semanais.get(chave))
+            tag = f"dg_{chave}"
+            fundo = c.create_rectangle(6, y - 3, w - 6, y + 23, fill=FUNDO,
+                                       outline="", tags=(tag,))
+            if feito:
+                c.create_oval(12, y + 2, 28, y + 18, fill=CORES["verde"], outline="",
+                              tags=(tag,))
+                c.create_line(16, y + 10, 19, y + 14, 25, y + 6, fill="#ffffff",
+                              width=2, tags=(tag,))
+            else:
+                c.create_oval(12, y + 2, 28, y + 18, outline=CORES["fraco"], width=2,
+                              tags=(tag,))
+            self._texto(36, y + 1, rotulo, 11, CORES["fraco"] if feito else CORES["texto"],
+                        "normal" if feito else "bold", tags=(tag,))
+            c.tag_bind(tag, "<Button-1>", lambda e, k=chave: self.alternar(k))
+            c.tag_bind(tag, "<Enter>", lambda e, f=fundo: (
+                c.itemconfigure(f, fill=CORES["hover"]), c.configure(cursor="hand2")))
+            c.tag_bind(tag, "<Leave>", lambda e, f=fundo: (
+                c.itemconfigure(f, fill=FUNDO), c.configure(cursor="")))
+            y += 28
+        c.create_line(10, y + 2, w - 10, y + 2, fill=CORES["linha"])
+        # --- status -----------------------------------------------------
+        self._texto(10, y + 8, "STATUS", 9, CORES["roxo"], "bold")
+        pares = [(f"ATQ {abreviar_ataque(dados.get('ataque'))}",
+                  f"ESP {abreviar_ataque(dados.get('ataque_especial'))}"),
+                 (f"CRIT {formatar_percentual(dados.get('critico'))}",
+                  f"D.CRIT {formatar_percentual(dados.get('dano_critico'))}")]
+        for i, (a, b) in enumerate(pares):
+            self._texto(10, y + 28 + i * 20, a, 10, CORES["texto"], "bold")
+            self._texto(132, y + 28 + i * 20, b, 10, CORES["texto"], "bold")
+        y += 70
+        if self._leitura:
+            y = self._desenhar_leitura(y, dados)
+        self._texto(10, y, "Clique na dungeon para marcar.", 8, CORES["fraco"])
+        self._texto(10, y + 16, "Arraste pelo topo · – recolhe.", 8, CORES["fraco"])
+        self._ajustar(y + 36)
+
+    def _desenhar_leitura(self, y, dados):
+        """O bloco "Status na tela" com Salvar / Ignorar (fase 2)."""
+        c = self.canvas
+        linhas = diferencas(self._leitura, dados)
+        altura = 34 + len(linhas) * 18 + 40
+        c.create_rectangle(6, y, LARGURA - 6, y + altura, fill="#1c1636",
+                           outline=CORES["roxo"])
+        self._texto(14, y + 8, f"STATUS NA TELA → {self.nome}", 9, CORES["roxo"], "bold")
+        yy = y + 30
+        for rotulo, valor, dif, mudou in linhas:
+            self._texto(14, yy, rotulo, 9, CORES["suave"])
+            self._texto(140, yy, valor, 9, CORES["texto"], "bold")
+            self._texto(LARGURA - 14, yy, dif, 9,
+                        CORES["verde"] if dif.startswith("+") or dif == "novo" else
+                        ("#fb7185" if mudou else CORES["fraco"]), "normal", "ne")
+            yy += 18
+        self._botao(14, yy + 6, "Salvar", self.salvar_leitura, "salvar_status", 110)
+        c.itemconfigure(c.find_withtag("salvar_status")[0], fill="#1f7a4d")
+        self._botao(132, yy + 6, "Ignorar", self.ignorar_leitura, "ignorar_status", 90)
+        return y + altura + 8
+
+    def _conferir_personagem(self, area):
+        """Fase 3: print do icone do canto do jogo; troca o personagem do
+        painel quando o icone (reconhecido) muda."""
+        import identificar_personagem as ip
+        caixa = ip.caixa_na_tela(area)
+        if caixa is None:
+            return
+        try:
+            import numpy as np
+            from PIL import ImageGrab
+            import leitor_status
+            recorte = np.asarray(leitor_status.para_1080(
+                ImageGrab.grab(bbox=caixa, all_screens=True), ip.MASCARA.shape[::-1]
+            ).convert("RGB"))
+        except Exception as erro:
+            falha("[Sobreposicao] print do icone do personagem", erro)
+            return
+        marca = hash(recorte.tobytes())
+        if marca == self._icone_hash:
+            if self._detectado is None:
+                self._desconhecido += 1
+                if self._desconhecido == 2:
+                    self.desenhar()          # mostra o "Estou jogando com..."
+            return
+        self._icone_hash = marca
+        self._icone = recorte
+        nome = ip.identificar(recorte)
+        anterior, self._detectado = self._detectado, nome
+        self._desconhecido = 0 if nome else 1
+        if nome and nome != anterior and nome in self._nomes() and nome != self.nome:
+            self._trocar_para(nome)
+        elif nome != anterior:
+            self.desenhar()
+
+    def _trocar_para(self, nome):
+        self.nome = nome
+        self._ultima_leitura = None
+        self._ultimo_recorte = None
+        self._leitura = None
+        self.prefs["personagem"] = nome
+        salvar_prefs(self.prefs)
+        self.desenhar()
+
+    def ensinar_icone(self):
+        """Guarda o icone do canto do jogo como o personagem do painel."""
+        if self._icone is None:
+            return
+        import identificar_personagem as ip
+        ip.ensinar(self.nome, self._icone)
+        self._detectado = self.nome
+        self._desconhecido = 0
+        self.app.status(f"Sobreposição: ícone do {self.nome} guardado.")
+        self.desenhar()
+
+    def salvar_leitura(self):
+        if self._leitura and aplicar_no_app(self.app, self.nome, self._leitura):
+            self._ignorada = tuple(sorted(self._leitura.items()))
+        self._leitura = None
+        self.after(150, self.desenhar)
+
+    def ignorar_leitura(self):
+        if self._leitura:
+            self._ignorada = tuple(sorted(self._leitura.items()))
+        self._leitura = None
+        self.desenhar()
+
+    def _conferir_status(self, area):
+        """Fase 2: print so da area do painel Status; le se ele esta aberto."""
+        if not self.prefs.get("ler_status", True) or self.prefs.get("recolhida"):
+            return
+        caixa = caixa_do_status(area)
+        if caixa is None:
+            return
+        try:
+            import numpy as np
+            from PIL import ImageGrab
+            import leitor_status
+            x, y, w, h = AREA_DO_STATUS
+            recorte = np.asarray(leitor_status.para_1080(
+                ImageGrab.grab(bbox=caixa, all_screens=True), (w, h)).convert("RGB"))
+        except Exception as erro:
+            falha("[Sobreposicao] print da area do Status", erro)
+            return
+        assinatura = hash(recorte.tobytes())
+        if assinatura == self._ultimo_recorte:
+            # a tela nao mudou: nao le de novo (e isso confirma a leitura)
+            leitura = anterior = self._ultima_leitura
+        else:
+            self._ultimo_recorte = assinatura
+            leitura = None
+            if tem_ataque_total(recorte):
+                import leitor_status
+                leitura = leitor_status.ler_status(recorte)
+            anterior, self._ultima_leitura = self._ultima_leitura, leitura
+        if leitura is None:
+            if self._leitura is not None:
+                self._leitura = None                # o painel Status fechou
+                self.desenhar()
+            return
+        # so mostra quando a leitura se repete (a janela parou de animar),
+        # mudou algo e nao foi ignorada/salva
+        if leitura != anterior or tuple(sorted(leitura.items())) == self._ignorada:
+            return
+        if not any(m for *_x, m in diferencas(leitura, self._dados())):
+            return
+        if leitura != self._leitura:
+            self._leitura = leitura
+            self.desenhar()
+
+    def _ajustar(self, altura):
+        self.canvas.configure(width=LARGURA, height=altura)
+        self._altura = altura
+        self._posicionar(forcar=True)
+
+    def _ao_sair(self):
+        self.attributes("-alpha", OPACIDADE_PARADA)
+        self.canvas.configure(cursor="")
+
+    # ------------------------------------------------------------ acoes --
+    def andar(self, passo):
+        nomes = self._nomes()
+        if not nomes:
+            return
+        indice = nomes.index(self.nome) if self.nome in nomes else -passo
+        self.nome = nomes[(indice + passo) % len(nomes)]
+        self._ultima_leitura = None          # le de novo para o novo personagem
+        self._ultimo_recorte = None
+        self._leitura = None
+        self.prefs["personagem"] = self.nome
+        salvar_prefs(self.prefs)
+        self.desenhar()
+
+    def recolher(self):
+        self.prefs["recolhida"] = not self.prefs.get("recolhida")
+        salvar_prefs(self.prefs)
+        self.desenhar()
+
+    def alternar(self, chave):
+        """Marca/desmarca a dungeon (salva na hora, como no card)."""
+        try:
+            janela = self.app.alternar_semanal(self.nome, chave)
+            if janela is not None and hasattr(janela, "attributes"):
+                # os andares do Void: por cima do jogo, ao lado do painel
+                janela.attributes("-topmost", True)
+                janela.geometry(f"+{max(0, self.winfo_x() - 400)}+{self.winfo_y()}")
+        except Exception as erro:
+            falha("[Sobreposicao] marcar a dungeon", erro)
+        self.after(150, self.desenhar)
+
+    def _comecar_arrasto(self, e):
+        self._arrasto = (e.x_root, e.y_root, self.prefs["dx"], self.prefs["dy"])
+
+    def _arrastar(self, e):
+        if not self._arrasto:
+            return
+        x0, y0, dx, dy = self._arrasto
+        self.prefs["dx"] = dx + (e.x_root - x0)
+        self.prefs["dy"] = dy + (e.y_root - y0)
+        self._posicionar(forcar=True)
+
+    def _soltar(self, _e):
+        if self._arrasto:
+            self._arrasto = None
+            salvar_prefs(self.prefs)
+
+    # ------------------------------------------------ acompanhar o jogo --
+    def _posicionar(self, forcar=False):
+        area = area_do_jogo(self._jogo)
+        if area is None:
+            return
+        x, y = posicao_do_painel(area, LARGURA, self.prefs["dx"], self.prefs["dy"])
+        if forcar or (x, y) != getattr(self, "_xy", None):
+            self._xy = (x, y)
+            self.geometry(f"{LARGURA}x{getattr(self, '_altura', 100)}+{x}+{y}")
+
+    def _acompanhar(self):
+        """A cada 0,4 s: acha o jogo, mostra/esconde e segue a janela dele.
+        So le posicao e titulo de janelas (nada de print)."""
+        try:
+            self._ciclo += 1
+            # procura o jogo a cada 2 s enquanto nao acha (ou se ele fechou)
+            if (not self._jogo or area_do_jogo(self._jogo) is None) and \
+                    self._ciclo % 5 == 1:
+                self._jogo = achar_jogo()
+            area = area_do_jogo(self._jogo)
+            frente = em_primeiro_plano()
+            aparecer = deve_aparecer(
+                self._jogo, area, frente, pid_da_janela(frente) if frente else 0,
+                os.getpid(), self._hwnd_do_app())
+            if aparecer:
+                assinatura = repr(self._dados())
+                if assinatura != self._assinatura or not self._visivel:
+                    self._assinatura = assinatura
+                    self.desenhar()
+                if not self._visivel:
+                    self.deiconify()
+                    self.attributes("-topmost", True)
+                    self._visivel = True
+                self._posicionar()
+                if self._ciclo % CICLOS_DO_STATUS == 0:
+                    self._conferir_status(area)
+                if self._ciclo % CICLOS_DO_ICONE == 0:
+                    self._conferir_personagem(area)
+            elif self._visivel:
+                self.withdraw()
+                self._visivel = False
+        except tk.TclError:
+            return                          # fechou
+        except Exception as erro:
+            falha("[Sobreposicao] acompanhar o jogo", erro)
+        self._agendado = self.after(INTERVALO_MS, self._acompanhar)
+
+    def _hwnd_do_app(self):
+        try:
+            return _u32.GetParent(self.app.winfo_id()) if sys.platform == "win32" else 0
+        except Exception:
+            return 0
+
+    def fechar(self):
+        try:
+            self.after_cancel(self._agendado)
+        except Exception:
+            pass
+        try:
+            self.destroy()
+        except tk.TclError:
+            pass
+
+
+# ---------------------------------------------------- ligar / desligar ----
+def ligar(app):
+    """Abre o painel (e lembra neste PC)."""
+    prefs = ler_prefs()
+    prefs["ligada"] = True
+    salvar_prefs(prefs)
+    atual = getattr(app, "_sobreposicao", None)
+    if atual is not None and atual.winfo_exists():
+        return atual
+    app._sobreposicao = Sobreposicao(app, prefs)
+    return app._sobreposicao
+
+
+def desligar(app):
+    prefs = ler_prefs()
+    prefs["ligada"] = False
+    salvar_prefs(prefs)
+    atual = getattr(app, "_sobreposicao", None)
+    if atual is not None:
+        atual.fechar()
+    app._sobreposicao = None
+
+
+def ligada():
+    return bool(ler_prefs().get("ligada"))

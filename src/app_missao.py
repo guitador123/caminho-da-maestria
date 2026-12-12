@@ -189,6 +189,12 @@ class MissaoMixin:
             # fora do modo CARD: o clique no chip abre a edicao (como antes)
             self._abrir_personagem({"nome": nome})
             return False
+        return self.alternar_semanal(nome, chave) is not False
+
+    def alternar_semanal(self, nome, chave):
+        """Marca/desmarca uma dungeon semanal e salva na hora (o card do
+        modo missao rapida e a sobreposicao no jogo usam isto). No Void,
+        ao marcar, pergunta os andares e devolve essa janelinha."""
         df = self.dfs.get(ABA_SEMANAIS)
         coluna = self._coluna_missao(chave)
         if df is None or coluna is None:
@@ -200,10 +206,9 @@ class MissaoMixin:
         novo = not atual
         if novo and chave in VOID_CONTADOR:
             # o Void pergunta os andares; marca so depois da resposta
-            self._perguntar_andares(
+            return self._perguntar_andares(
                 nome, chave,
                 lambda andar: self._marcar_no_card(nome, chave, True, andar))
-            return True
         self._marcar_no_card(nome, chave, novo)
         return True
 

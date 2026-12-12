@@ -215,6 +215,31 @@ class JanelaPerfil(ctk.CTkToplevel):
             command=self._desvincular_discord)
         self.after(120, self._mostrar_discord)
 
+        # --- sobreposicao no jogo (preferencia deste PC) -------------------
+        self._secao(rolagem, "SOBREPOSIÇÃO NO JOGO")
+        import sobreposicao
+        self.sobreposicao_var = tk.BooleanVar(value=sobreposicao.ligada())
+        ctk.CTkSwitch(rolagem, text="Mostrar o painel por cima do Grand Chase",
+                      variable=self.sobreposicao_var, onvalue=True, offvalue=False,
+                      progress_color=CORES["roxo"], text_color=CORES["texto"],
+                      font=ctk.CTkFont(size=13),
+                      command=self._alternar_sobreposicao).pack(anchor="w", padx=4)
+        self.ler_status_var = tk.BooleanVar(
+            value=bool(sobreposicao.ler_prefs().get("ler_status", True)))
+        ctk.CTkSwitch(rolagem, text="Ler o status na tela (janela Status aberta; resolução 16:9)",
+                      variable=self.ler_status_var, onvalue=True, offvalue=False,
+                      progress_color=CORES["roxo"], text_color=CORES["texto"],
+                      font=ctk.CTkFont(size=13),
+                      command=self._alternar_ler_status).pack(anchor="w", padx=4, pady=(6, 0))
+        ctk.CTkLabel(rolagem, justify="left", wraplength=520,
+                     text=("Personagem, semanais (clique para marcar) e status. "
+                           "Aparece só com o jogo na frente, em janela ou janela "
+                           "sem borda. Leitura do status e do personagem: "
+                           "resoluções 16:9 (1128x634 a 2560x1440). "
+                           "Desligado, não gasta nada do PC."),
+                     font=ctk.CTkFont(size=12),
+                     text_color=CORES["suave"]).pack(anchor="w", padx=4, pady=(4, 0))
+
         # --- sair ---------------------------------------------------------
         ctk.CTkButton(rolagem, text="SAIR DA CONTA (LOGOUT)", height=42,
                       corner_radius=8, fg_color="#4a1028", hover_color="#6b1739",
@@ -406,6 +431,24 @@ class JanelaPerfil(ctk.CTkToplevel):
         self.entrada_senha.delete(0, "end")
         self.erro_var.set("")
         self.status_var.set("Senha alterada.")
+
+    def _alternar_sobreposicao(self):
+        import sobreposicao
+        if self.sobreposicao_var.get():
+            sobreposicao.ligar(self.app)
+            self.status_var.set("Sobreposição ligada: abra o Grand Chase.")
+        else:
+            sobreposicao.desligar(self.app)
+            self.status_var.set("Sobreposição desligada.")
+
+    def _alternar_ler_status(self):
+        import sobreposicao
+        prefs = sobreposicao.ler_prefs()
+        prefs["ler_status"] = bool(self.ler_status_var.get())
+        sobreposicao.salvar_prefs(prefs)
+        painel = getattr(self.app, "_sobreposicao", None)
+        if painel is not None:
+            painel.prefs["ler_status"] = prefs["ler_status"]
 
     # ------------------------------------------------------ Discord (26) --
     def _mostrar_discord(self):

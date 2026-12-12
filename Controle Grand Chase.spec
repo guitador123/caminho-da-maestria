@@ -19,6 +19,10 @@ a = Analysis(
            (os.path.join(SPECPATH, 'assets', 'versao.txt'), 'assets'),
            (os.path.join(SPECPATH, 'assets', 'personagens'), 'assets/personagens'),
            (os.path.join(SPECPATH, 'assets', 'chaser'), 'assets/chaser'),
+           # os modelos de digitos do leitor do Status (sobreposicao, fase 2)
+           (os.path.join(SPECPATH, 'src', 'modelos_digitos.json'), 'assets'),
+           # os icones do canto do jogo (sobreposicao, fase 3)
+           (os.path.join(SPECPATH, 'assets', 'hud'), 'assets/hud'),
            # so os PNGs (a pasta tem um .venv de 400 MB e varios logs)
            (os.path.join(SPECPATH, 'assets', 'perfil', '*.png'), 'assets/perfil'),
            # a doacao: so os arquivos que o app usa em tempo de execucao
