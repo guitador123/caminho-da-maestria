@@ -506,6 +506,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
             return None
 
     def _iniciar_sobreposicao(self):
+        if os.environ.get("CAMINHO_SEM_SOBREPOSICAO"):
+            return                    # (os testes nao abrem o painel por cima do jogo)
         try:
             import sobreposicao
             if sobreposicao.ligada():
@@ -1221,14 +1223,10 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
 
     @staticmethod
     def _posicionar(widget, x, y, largura, altura):
-        """CTk nao aceita width/height no place(): ajusta no configure."""
-        try:
-            widget.configure(width=max(1, int(largura)), height=max(1, int(altura)))
-        except tk.TclError:
-            pass                      # janela ja fechada
-        except Exception:
-            falha("posicionar widget")
-        widget.place(x=int(x), y=int(y))
+        """CTk nao aceita width/height no place(): ajusta no configure (e
+        compensa a escala do Windows, como no Login)."""
+        from janelas import posicionar_widget
+        posicionar_widget(widget, x, y, largura, altura)
 
     # ---------------------------------------------------------- status ------
     def status(self, texto):

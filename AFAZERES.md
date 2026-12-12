@@ -333,6 +333,13 @@ Ideia de 11/12. Escolhido o painel **A** (lateral discreto). Fases: 1) painel + 
 - [x] **Print só do ícone (11/12):** `tools/extrair_icone_hud.py` aceita a tela inteira (qualquer 16:9) **ou o ícone recortado** em qualquer tamanho: acha o anel claro do círculo (claro no anel, escuro logo por fora; por dentro não dá, o cabelo do Zero é claro), ajusta a escala e encaixa a área. **Uno** adicionado (`assets/hud/uno.png`): Uno × Zero = 95,6 de diferença; reconhecido nas 7 resoluções (≤ 7,4). Testes com os recortes em `tests/dados/hud/`
 - [x] **Os 25 ícones no app (11/12):** todos os personagens (`assets/hud/`; os recortes em `tests/dados/hud/`). 175/175 reconhecimentos certos (25 × 7 resoluções); os mais parecidos entre dois personagens são Arme × Ronan (36,1) e Dio × Sieghart (37,5) e o pior de um para ele mesmo é 9,4 (limite 28)
 
+### 29. Escala do Windows (125%, 150%) ✅
+Visto num print de um membro (11/12): no Login, os campos e o botão saíam para baixo/direita do que o canvas desenhou (o CustomTkinter multiplica posição e tamanho pela escala do Windows; o canvas fica em pixels).
+- [x] `janelas.posicionar_widget` divide pela escala antes de entregar ao CustomTkinter (Login e tela principal); a janela do Login também compensa o tamanho (fica igual à de 100%)
+- [x] Janela alta demais para o monitor com a escala (ex.: Minha conta, 900 → 1125 px em 125%) encolhe para a área útil
+- [x] Os testes com o app de verdade não abrem a sobreposição deste PC (`CAMINHO_SEM_SOBREPOSICAO`)
+- [x] Testes: `tests/test_janelas.py` e `tests/integracao/teste_login_escala.py` (100/125/150%; no código antigo o campo da senha ia de (80, 429) para (100, 536) em 125%)
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login

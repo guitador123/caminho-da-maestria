@@ -15,3 +15,7 @@ for _pasta in (os.path.join(RAIZ, "src"),
                os.path.join(RAIZ, "tests", "integracao")):
     if _pasta not in sys.path:
         sys.path.insert(0, _pasta)
+
+# os testes abrem o app de verdade: a sobreposicao deste PC (se estiver
+# ligada) nao deve aparecer por cima do jogo de quem esta testando
+os.environ.setdefault("CAMINHO_SEM_SOBREPOSICAO", "1")

@@ -133,7 +133,13 @@ class LoginApp(ctk.CTk):
 
         self.title("Caminho da Maestria - Entrar")
         self._aplicar_icone()
-        self.geometry(f"{tl.DESIGN_W}x{tl.DESIGN_H}")
+        # o CustomTkinter multiplica o tamanho pela escala do Windows, mas a
+        # tela e desenhada em pixels: compensa para ficar igual a 100%
+        try:
+            escala = float(self._get_window_scaling()) or 1.0
+        except Exception:
+            escala = 1.0
+        self.geometry(f"{round(tl.DESIGN_W / escala)}x{round(tl.DESIGN_H / escala)}")
         self.resizable(False, False)
 
         # --- camada 1/2: cenario (PIL) + textos (canvas) ----------------
@@ -299,13 +305,9 @@ class LoginApp(ctk.CTk):
             widget.place_forget()
 
     def _posicionar(self, widget, x, y, largura, altura):
-        try:
-            widget.configure(width=max(1, int(largura)), height=max(1, int(altura)))
-        except tk.TclError:
-            pass                      # janela ja fechada
-        except Exception:
-            falha("posicionar widget do login")
-        widget.place(x=int(x), y=int(y))
+        # (compensa a escala do Windows: o canvas e os campos no mesmo lugar)
+        from janelas import posicionar_widget
+        posicionar_widget(widget, x, y, largura, altura, "posicionar widget do login")
 
     def _campos_do_modo(self):
         return {

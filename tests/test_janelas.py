@@ -51,3 +51,66 @@ def test_janela_abre_no_meio_do_app(raiz):
     finally:
         janela.destroy()
         app.destroy()
+
+
+# ------------------------------- escala do Windows (125%, 150%), 11/12 ----
+class _WidgetEscalado:
+    """Um widget do CustomTkinter com a escala do Windows em `escala`."""
+
+    def __init__(self, escala):
+        self.escala, self.config, self.lugar = escala, None, None
+
+    def _get_widget_scaling(self):
+        return self.escala
+
+    def configure(self, **k):
+        self.config = k
+
+    def place(self, **k):
+        self.lugar = k
+
+
+@pytest.mark.parametrize("escala", [1.0, 1.25, 1.5, 1.75])
+def test_widget_fica_onde_o_canvas_desenhou(escala):
+    """Bug (11/12): com o Windows em 125% os campos do Login saiam para
+    baixo/direita. O CustomTkinter multiplica pela escala: entra dividido."""
+    from janelas import posicionar_widget
+    w = _WidgetEscalado(escala)
+    posicionar_widget(w, 80, 364, 400, 38)
+    # o que o CustomTkinter vai desenhar = o pedido x escala
+    assert round(w.lugar["x"] * escala) == pytest.approx(80, abs=1)
+    assert round(w.lugar["y"] * escala) == pytest.approx(364, abs=1)
+    assert round(w.config["width"] * escala) == pytest.approx(400, abs=1)
+    assert round(w.config["height"] * escala) == pytest.approx(38, abs=1)
+
+
+def test_janela_alta_cabe_no_monitor_com_escala(monkeypatch):
+    """Minha conta (620x900) em 125% vira 1125 px e passava de um monitor
+    de 1080: agora encolhe para a area util (ela tem rolagem)."""
+    import janelas
+
+    class App:
+        def update_idletasks(self): pass
+        def winfo_rootx(self): return 0
+        def winfo_rooty(self): return 0
+        def winfo_width(self): return 1440
+        def winfo_height(self): return 1025
+
+    class Janela:
+        _current_width, _current_height = 620, 900
+        def __init__(self): self.pedidos = []
+        def _get_window_scaling(self): return 1.25
+        def winfo_reqwidth(self): return 100
+        def winfo_reqheight(self): return 100
+        def geometry(self, texto): self.pedidos.append(texto)
+
+    monkeypatch.setattr(janelas, "_area_do_monitor", lambda app: (0, 0, 1920, 1032))
+    j = Janela()
+    janelas.centralizar_no_app(j, App())
+    assert j.pedidos[0] == f"620x{round((1032 - 8) / 1.25)}"     # 819 logicos
+    assert j.pedidos[-1].startswith("+") and ",+0" not in j.pedidos[-1]
+    # num monitor alto (1440) nao mexe no tamanho
+    monkeypatch.setattr(janelas, "_area_do_monitor", lambda app: (0, 0, 2560, 1400))
+    j2 = Janela()
+    janelas.centralizar_no_app(j2, App())
+    assert len(j2.pedidos) == 1 and j2.pedidos[0].startswith("+")
