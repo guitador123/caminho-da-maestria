@@ -329,6 +329,9 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         return {
             "nome": nome,
             **status,
+            # "Usar 40" recem-clicado (ainda da para desfazer) — so na sua conta
+            "void_desfazer": (self.void40_pendentes(nome) if dfs is self.dfs
+                              else []),
             "poder": _num(linha_geral.get("Poder") or linha_geral.get("poder")),
             "torre": (linha_geral.get("Torre Das Ilusões")
                       or linha_geral.get("torre_das_ilusoes") or "0 / 30"),
@@ -439,6 +442,7 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     ao_cartas=self._abrir_cartas,
                     ao_pet=self._abrir_pet,
                     ao_despertar=self._abrir_despertar,
+                    ao_void40=self.clicar_void40,
                     ao_propriedades=self._abrir_propriedades,
                     ao_vista=lambda _nome: self._elevar_abas())
                 self.cards_personagem.append(card)

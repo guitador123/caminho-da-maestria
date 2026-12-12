@@ -481,7 +481,8 @@ class Sobreposicao(tk.Toplevel):
         colecao = int(getattr(self.app, "colecao_cartas", 0) or 0)
         self._texto(10, y + 68, f"Lv. Chaser {nivel}  ·  Coleção {colecao:,}".replace(",", "."),
                     9, CORES["suave"], "bold")
-        y += 92
+        self._desenhar_voids(y + 90, dados)
+        y += 120
         for chave in VALORES_DA_CONTA:
             if self._lido.get(chave) is not None:
                 y = self._desenhar_valor(y, chave)
@@ -494,8 +495,56 @@ class Sobreposicao(tk.Toplevel):
             y += 44
         self._texto(10, y, "Clique na dungeon para marcar.", 8, CORES["fraco"])
         self._texto(10, y + 16, "Void: botão direito troca o andar.", 8, CORES["fraco"])
-        self._texto(10, y + 32, "Arraste pelo topo · – recolhe.", 8, CORES["fraco"])
-        self._ajustar(y + 52)
+        self._texto(10, y + 32, "Void com 40+: clique no número (−40).", 8, CORES["fraco"])
+        self._texto(10, y + 48, "Arraste pelo topo · – recolhe.", 8, CORES["fraco"])
+        self._ajustar(y + 68)
+
+    # ------------------------- Void Unificado/Apocalipse no 40 (12/12) ----
+    def _desenhar_voids(self, y, dados):
+        """'Unificado 46  Apocalipse 40': com 40+ o numero vira um botao
+        dourado (o mouse mostra -40); logo depois de usar, fica roxo e o
+        mouse mostra 'Desfazer' (como no card)."""
+        from dados_app import pode_usar_void
+        c = self.canvas
+        try:
+            pendentes = set(self.app.void40_pendentes(self.nome))
+        except Exception:
+            pendentes = set()
+        x = 10
+        for coluna, rotulo in (("vazio_uni", "Unificado"), ("vazio_apo", "Apocalipse")):
+            valor = str(int(dados.get(coluna) or 0))
+            self._texto(x, y + 3, rotulo, 9, CORES["suave"], "bold")
+            vx = x + 72
+            if coluna in pendentes or pode_usar_void(valor):
+                desfazer = coluna in pendentes
+                cor = CORES["roxo"] if desfazer else CORES["ouro"]
+                tag = f"v40_{coluna}"
+                c.create_rectangle(vx, y, vx + 52, y + 22, outline=cor, width=2,
+                                   fill="#2e2650" if desfazer else "#40301a", tags=(tag,))
+                item = self._texto(vx + 26, y + 11, valor, 10, cor, "bold", "center",
+                                   tags=(tag,))
+                no_mouse = "Desfazer" if desfazer else "\u221240"
+                c.tag_bind(tag, "<Enter>", lambda e, i=item, t=no_mouse: (
+                    c.itemconfigure(i, text=t), c.configure(cursor="hand2")))
+                c.tag_bind(tag, "<Leave>", lambda e, i=item, t=valor: (
+                    c.itemconfigure(i, text=t), c.configure(cursor="")))
+                c.tag_bind(tag, "<Button-1>", lambda e, k=coluna, d=desfazer:
+                           self.usar_void40(k, d))
+            else:
+                self._texto(vx + 26, y + 11, valor, 10, CORES["texto"], "bold", "center")
+            x += 132
+
+    def usar_void40(self, coluna, desfazer=False):
+        """Clique no numero do Void: o app tira (ou devolve) 40, salva e
+        redesenha o painel (depois do clique: apagar o item no meio do
+        evento travava o proximo clique)."""
+        def fazer():
+            try:
+                self.app.clicar_void40(self.nome, coluna, desfazer)
+            except Exception as erro:
+                falha("[Sobreposicao] usar 40 do Void", erro)
+            self.desenhar()
+        self.after_idle(fazer)
 
     # ------------------------------ Level Chaser e colecao (12/12) --------
     def _valor_no_app(self, chave):

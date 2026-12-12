@@ -12,11 +12,12 @@ Escala: 1.0 no tamanho de design (1152px) e até 1.6 no QHD (2560px).
 import os
 
 import tkinter as tk
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from opcoes import normalizar
 from registro import falha
-from dados_app import (abreviar_ataque, formatar_percentual, soma_no_milhar,
+from dados_app import (pode_usar_void, CONTADORES_VOID,
+                       abreviar_ataque, formatar_percentual, soma_no_milhar,
                        ler_titulos, ler_cartas, estado_da_carta,
                        coluna_cartas, PECAS_COM_CARTAS, SLOTS_CARTAS,
                        coluna_pedra, ler_pedra, cor_da_pedra, status_forte,
@@ -68,6 +69,8 @@ RESPIRO_PECA = 4
 # a faixa do pet (20), entre os status e o progresso
 COR_PET = "#5eead4"             # a patinha (verde-agua)
 COR_PET_CHIP = ("#0f766e", "#ecfeff")
+# o botao "Usar 40" do Void (12/12)
+COR_VOID40 = "#f5c451"
 COR_SEM_PET = "#4b4570"
 
 PECAS_VOID = [
@@ -288,6 +291,27 @@ def _fracao(valor):
         return (0, 0)
 
 
+def _pilula_brilho(largura, altura, cor, borda, brilho=True, escala=1.0):
+    """Moldura arredondada (o numero do Void com 40+) com um brilho em volta.
+    A imagem tem uma folga para o brilho: e desenhada centralizada."""
+    folga = int(round(8 * escala))
+    w, h = int(round(largura)), int(round(altura))
+    img = Image.new("RGBA", (w + 2 * folga, h + 2 * folga), (0, 0, 0, 0))
+    raio = h / 2.6
+    if brilho:
+        halo = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        r, g, b = (int(borda[i:i + 2], 16) for i in (1, 3, 5))
+        ImageDraw.Draw(halo).rounded_rectangle(
+            (folga - 2, folga - 2, folga + w + 1, folga + h + 1), radius=raio,
+            fill=(r, g, b, 120))
+        img = Image.alpha_composite(img, halo.filter(
+            ImageFilter.GaussianBlur(max(2, 5 * escala))))
+    ImageDraw.Draw(img).rounded_rectangle(
+        (folga, folga, folga + w - 1, folga + h - 1), radius=raio, fill=cor,
+        outline=borda, width=max(1, int(round(1.6 * escala))))
+    return img
+
+
 def _inteiro(valor, padrao=0):
     """'16 / 30' ou 16 -> 16."""
     if valor is None or valor == "":
@@ -308,7 +332,8 @@ class CardPersonagem:
 
     def __init__(self, canvas, x, y, dados, ao_abrir=None, pasta_retratos=None,
                  escala=1.0, ao_missao=None, ao_cartas=None, ao_pet=None,
-                 ao_propriedades=None, ao_vista=None, ao_despertar=None):
+                 ao_propriedades=None, ao_vista=None, ao_despertar=None,
+                 ao_void40=None):
         self.canvas = canvas
         self.x0 = x
         self.y0 = y
@@ -327,6 +352,9 @@ class CardPersonagem:
         self.ao_vista = ao_vista
         # Despertar e Libertacao (edicao rapida, 11/12): (nome)
         self.ao_despertar = ao_despertar
+        # "Usar 40" do Void Unificado/Apocalipse (12/12): (nome, coluna,
+        # desfazer) — coluna e 'vazio_uni' ou 'vazio_apo'
+        self.ao_void40 = ao_void40
         # o clique numa peca com cartas NAO abre a edicao do personagem
         # (o Tk chama os handlers de TODAS as tags do item)
         self._clique_tratado = False
@@ -1027,6 +1055,67 @@ class CardPersonagem:
                                  lambda e: self._clicar_pet())
 
     # --------------------------------------------------------- progresso --
+    def _void40_colunas(self):
+        """{coluna: 'usar' | 'desfazer'} dos Voids com botao (so nos cards
+        que sabem usar: na Guilda, o card de outra conta so fica dourado)."""
+        if not self.ao_void40:
+            return {}
+        pendentes = set(self.dados.get("void_desfazer") or ())
+        estado = {}
+        for coluna in CONTADORES_VOID:
+            if coluna in pendentes:
+                estado[coluna] = "desfazer"
+            elif pode_usar_void(self.dados.get(coluna)):
+                estado[coluna] = "usar"
+        return estado
+
+    def _clicar_void40(self, coluna, desfazer):
+        """Clique no "Usar 40"/"Desfazer": nao abre a edicao do card."""
+        self._clique_tratado = True
+        if self.ao_void40:
+            nome = self.dados.get("nome")
+            # depois do clique: o app redesenha o card (apagar o item no
+            # meio do evento travava o proximo clique)
+            self.canvas.after_idle(lambda: self.ao_void40(nome, coluna, desfazer))
+
+    def _botao_void40(self, cx, y, valor, coluna, estado):
+        """O numero vira o botao (modelo B): moldura dourada com brilho; com o
+        mouse em cima mostra "\u221240". Logo depois de usar, a moldura fica
+        roxa e o mouse mostra "Desfazer"."""
+        lay = self._layout()
+        desfazer = estado == "desfazer"
+        altura = lay["stat_valor_h"] + 2
+        largura = max(self._largura_design(valor, 15), self._largura_design(
+            "Desfazer" if desfazer else "\u221240", 15 if not desfazer else 11)) + 26
+        tag = f"{self.tag_missao}_v40_{coluna}"
+        cor, borda = (("#2e2650", CORES["roxo"]) if desfazer
+                      else ("#40301a", COR_VOID40))
+        self.create_image(cx, y - 1 + altura / 2, anchor="center", tags=(tag,),
+                          image=self._img(f"v40_{coluna}", _pilula_brilho(
+                              largura * self.s, altura * self.s, cor, borda,
+                              brilho=not desfazer, escala=self.s)))
+        cor_texto = CORES["roxo"] if desfazer else COR_VOID40
+        item = self.create_text(cx, y - 1 + altura / 2, text=valor,
+                                font=self.f(15, "bold"), fill=cor_texto,
+                                anchor="center", tags=(tag,))
+        if not self.ao_void40:
+            return
+        quando_mouse = (("Desfazer", self.f(11, "bold")) if desfazer
+                        else ("\u221240", self.f(15, "bold")))
+
+        def entrar(_e):
+            self.canvas.configure(cursor="hand2")
+            self.canvas.itemconfigure(item, text=quando_mouse[0], font=quando_mouse[1])
+
+        def sair(_e):
+            self.canvas.configure(cursor="")
+            self.canvas.itemconfigure(item, text=valor, font=self.f(15, "bold"))
+
+        self.canvas.tag_bind(tag, "<Button-1>",
+                             lambda e: self._clicar_void40(coluna, desfazer))
+        self.canvas.tag_bind(tag, "<Enter>", entrar)
+        self.canvas.tag_bind(tag, "<Leave>", sair)
+
     def _desenhar_progresso(self):
         dados = self.dados
         lay = self._layout()
@@ -1042,33 +1131,42 @@ class CardPersonagem:
 
         andar = _inteiro(dados.get("torre"))
         linha1 = [
-            ("TORRE", f"{andar} / {TORRE_MAX}"),
-            ("VOID UNIFICADO", str(dados.get("vazio_uni", 0))),
-            ("VOID APOCALIPSE", str(dados.get("vazio_apo", 0))),
+            ("TORRE", f"{andar} / {TORRE_MAX}", None),
+            ("VOID UNIFICADO", str(dados.get("vazio_uni", 0)), "vazio_uni"),
+            ("VOID APOCALIPSE", str(dados.get("vazio_apo", 0)), "vazio_apo"),
         ]
+        botoes = self._void40_colunas()
         linha2 = [
-            ("N\u00facleos Dimensionais", str(dados.get("nucleos_dimensionais", 0))),
+            ("N\u00facleos Dimensionais", str(dados.get("nucleos_dimensionais", 0)),
+             None),
             ("Fragmento do Vazio Disperso",
-             str(dados.get("fragmento_vazio_disperso", 0))),
+             str(dados.get("fragmento_vazio_disperso", 0)), None),
         ]
         largura_util = LARGURA - MARGEM * 2 - 14
 
         def _linha(estatisticas, py, colunas):
             """Cada coluna fica com a largura do seu rotulo (+ a sobra)."""
             larguras = [self._largura_texto(rotulo, 8) / self.s
-                        for rotulo, _v in estatisticas]
+                        for rotulo, _v, _c in estatisticas]
             sobra = max(largura_util - sum(larguras), 0) / max(colunas, 1)
             x = MARGEM + 10
-            for indice, (rotulo, valor) in enumerate(estatisticas):
+            for indice, (rotulo, valor, coluna) in enumerate(estatisticas):
                 largura_col = larguras[indice] + sobra
                 cx = x + largura_col / 2
                 # o rotulo nunca invade o vizinho
                 rotulo = self._cortar(rotulo, 8, "normal", largura_col * self.s)
                 self.create_text(cx, py, text=rotulo, font=self.f(8),
                                  fill=CORES["suave"], anchor="n")
-                self.create_text(cx, py + lay["stat_rotulo_h"], text=valor,
-                                 font=self.f(15, "bold"),
-                                 fill=CORES["texto"], anchor="n")
+                if coluna in botoes:
+                    self._botao_void40(cx, py + lay["stat_rotulo_h"], valor,
+                                       coluna, botoes[coluna])
+                else:
+                    destaque = pode_usar_void(valor) if coluna else False
+                    self.create_text(cx, py + lay["stat_rotulo_h"], text=valor,
+                                     font=self.f(15, "bold"),
+                                     fill=(CORES["dourado"] if destaque
+                                           else CORES["texto"]),
+                                     anchor="n")
                 x += largura_col
 
         _linha(linha1, y + 16, 3)
