@@ -643,6 +643,23 @@ def andar_da_semana(valor, semana):
     return None
 
 
+# Com 40 ou mais no Void Unificado/Apocalipse da para trocar: o card e a
+# sobreposicao destacam o numero e o botao "Usar 40" tira 40 (12/12).
+VOID_TROCA = 40
+CONTADORES_VOID = ("vazio_uni", "vazio_apo")
+
+
+def pode_usar_void(valor):
+    """True com 40 ou mais."""
+    return max(0, _num(valor)) >= VOID_TROCA
+
+
+def usar_void(valor):
+    """O contador depois de usar 40 (46 -> 6). Abaixo de 40 nao muda."""
+    valor = max(0, _num(valor))
+    return valor - VOID_TROCA if valor >= VOID_TROCA else valor
+
+
 def novo_contador(atual, andar=None, desfazer=None):
     """O contador depois de marcar `andar` (soma) ou desmarcar com o
     `desfazer` guardado (subtrai, sem ficar negativo)."""

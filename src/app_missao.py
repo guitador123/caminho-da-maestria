@@ -15,7 +15,8 @@ from config_app import (ABA_GERAL, ABA_SEMANAIS, MODO_MISSAO_CARD,
                         MODO_MISSAO_JANELA, ROTULOS_COLUNAS)
 from dados_app import (_coluna_dungeon_semanal, _colunas_conhecidas,
                        _verdadeiro, VOID_CONTADOR, andar_da_semana,
-                       coluna_andar, marca_andar, novo_contador)
+                       coluna_andar, marca_andar, novo_contador,
+                       usar_void, VOID_TROCA)
 from historico import ultimo_reset
 from opcoes import coluna_banco
 from registro import falha
@@ -140,6 +141,108 @@ class MissaoMixin:
             texto = f"{rotulo} {antes} → {depois} (desfeito o {guardado})"
         geral.loc[mascara_g, contador] = depois
         return texto
+
+    # ------------------- "Usar 40" do Void Unificado/Apocalipse (12/12) --
+    # Com 40 ou mais, o card e a sobreposicao mostram "Usar 40": tira 40 e
+    # salva. Por alguns segundos o botao vira "Desfazer" (devolve os 40).
+    DESFAZER_VOID40_MS = 10000
+    ROTULOS_VOID40 = {"vazio_uni": "Void Unificado",
+                      "vazio_apo": "Void Apocalipse"}
+
+    def _void40_estado(self):
+        if not hasattr(self, "_void40_desfazer"):
+            self._void40_desfazer = {}      # (nome, coluna) -> job do after
+        return self._void40_desfazer
+
+    def void40_pendentes(self, nome):
+        """As colunas que acabaram de usar 40 (ainda da para desfazer)."""
+        return sorted(c for (n, c) in self._void40_estado() if n == str(nome))
+
+    def _contador_geral(self, nome, coluna_banco_):
+        """(df, mascara, coluna) do contador no Geral; None se nao tem."""
+        geral = self.dfs.get(ABA_GERAL)
+        if geral is None or "Nome" not in geral.columns:
+            return None
+        mascara = geral["Nome"].astype(str) == str(nome)
+        coluna = self._coluna_por_banco(geral, coluna_banco_)
+        if coluna is None or not mascara.any():
+            return None
+        return geral, mascara, coluna
+
+    def clicar_void40(self, nome, coluna_banco_, desfazer=False):
+        """O botao do card/sobreposicao."""
+        if desfazer:
+            return self.desfazer_void40(nome, coluna_banco_)
+        return self.usar_void40(nome, coluna_banco_)
+
+    def usar_void40(self, nome, coluna_banco_):
+        """Tira 40 do contador (46 -> 6) e salva. False se tem menos de 40."""
+        achado = self._contador_geral(nome, coluna_banco_)
+        if achado is None:
+            return False
+        geral, mascara, coluna = achado
+        antes = novo_contador(geral.loc[mascara, coluna].iloc[0])
+        depois = usar_void(antes)
+        if depois == antes:
+            return False
+        geral.loc[mascara, coluna] = depois
+        chave = (str(nome), coluna_banco_)
+        estado = self._void40_estado()
+        if chave in estado:
+            self._cancelar_job(estado[chave])
+        estado[chave] = self.after(self.DESFAZER_VOID40_MS,
+                                   lambda: self._expirar_void40(chave))
+        self._salvar_void40(nome, f"{self.ROTULOS_VOID40.get(coluna_banco_)}: "
+                                  f"{antes} → {depois} (usou {VOID_TROCA})")
+        return True
+
+    def desfazer_void40(self, nome, coluna_banco_):
+        """Devolve os 40 do ultimo "Usar 40" (enquanto o Desfazer aparece)."""
+        chave = (str(nome), coluna_banco_)
+        estado = self._void40_estado()
+        if chave not in estado:
+            return False
+        self._cancelar_job(estado.pop(chave))
+        achado = self._contador_geral(nome, coluna_banco_)
+        if achado is None:
+            return False
+        geral, mascara, coluna = achado
+        antes = novo_contador(geral.loc[mascara, coluna].iloc[0])
+        geral.loc[mascara, coluna] = antes + VOID_TROCA
+        self._salvar_void40(nome, f"{self.ROTULOS_VOID40.get(coluna_banco_)}: "
+                                  f"{antes} → {antes + VOID_TROCA} (desfeito)")
+        return True
+
+    def _cancelar_job(self, job):
+        try:
+            self.after_cancel(job)
+        except (tk.TclError, ValueError):
+            pass
+
+    def _expirar_void40(self, chave):
+        """O Desfazer some: o card volta ao normal."""
+        if self._void40_estado().pop(chave, None) is None:
+            return
+        self._redesenhar_void40(chave[0])
+
+    def _redesenhar_void40(self, nome):
+        self._atualizar_card(str(nome))
+        sobre = getattr(self, "_sobreposicao", None)
+        try:
+            if sobre is not None and sobre.winfo_exists():
+                sobre.desenhar()
+        except tk.TclError:
+            pass
+        except Exception as erro:
+            falha("[Void 40] redesenhar a sobreposicao", erro)
+
+    def _salvar_void40(self, nome, texto):
+        self._redesenhar_void40(nome)
+        self._atualizar_cards()
+        self._marcar_modificado()
+        if self.usar_supabase:
+            self.salvar_supabase()
+        self.status(f"{nome}: {texto}")
 
     # ------------------- Void com andar pela sobreposicao (12/12) ---------
     def andar_marcado(self, nome, chave):

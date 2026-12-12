@@ -401,3 +401,41 @@ def test_colecao_do_jogo_aparece_e_salva(raiz, tmp_path, monkeypatch):
         assert painel._lido.get("colecao") is None        # agora igual ao app
     finally:
         painel.fechar()
+
+
+def test_void_com_40_vira_botao_e_tira_40(raiz, tmp_path, monkeypatch):
+    """Void Unificado/Apocalipse no 40 (12/12): o numero vira botao."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    app = _App(raiz)
+    app.contadores = {"vazio_uni": 46, "vazio_apo": 39}
+    app.pendentes = []
+    app.cliques = []
+    base = app._dados_personagem
+    app._dados_personagem = lambda nome: {**base(nome), **app.contadores}
+    app.void40_pendentes = lambda nome: list(app.pendentes)
+
+    def clicar(nome, coluna, desfazer=False):
+        app.cliques.append((nome, coluna, desfazer))
+        app.contadores[coluna] += 40 if desfazer else -40
+        app.pendentes = [] if desfazer else [coluna]
+        return True
+    app.clicar_void40 = clicar
+    painel = so.Sobreposicao(raiz, so.ler_prefs())
+    painel.app = app
+    try:
+        painel.nome = "Ai"
+        painel.desenhar()
+        c = painel.canvas
+        assert c.find_withtag("v40_vazio_uni")          # 46: botao
+        assert not c.find_withtag("v40_vazio_apo")      # 39: so o numero
+        assert "Unificado" in _textos(painel) and "39" in _textos(painel)
+        painel.usar_void40("vazio_uni")
+        raiz.update()
+        assert app.cliques == [("Ai", "vazio_uni", False)]
+        assert app.contadores["vazio_uni"] == 6
+        assert c.find_withtag("v40_vazio_uni")          # agora: Desfazer
+        painel.usar_void40("vazio_uni", True)
+        raiz.update()
+        assert app.contadores["vazio_uni"] == 46
+    finally:
+        painel.fechar()

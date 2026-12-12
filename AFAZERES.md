@@ -345,6 +345,14 @@ Visto num print de um membro (11/12): no Login, os campos e o botão saíam para
 - [x] Os testes com o app de verdade não abrem a sobreposição deste PC (`CAMINHO_SEM_SOBREPOSICAO`)
 - [x] Testes: `tests/test_janelas.py` e `tests/integracao/teste_login_escala.py` (100/125/150%; no código antigo o campo da senha ia de (80, 429) para (100, 536) em 125%)
 
+### 30. Void Unificado e Apocalipse no 40 ✅
+Pedido (12/12): ao chegar em 40, destacar; com 40 ou mais, virar um botão que tira 40.
+- [x] Modelo B: o próprio número vira o botão (moldura dourada com brilho; o mouse mostra "−40"); o card não muda de altura
+- [x] O clique tira 40 e salva (`usar_void40`); por 10 s a moldura fica roxa e o mouse mostra "Desfazer" (devolve os 40)
+- [x] Na Guilda (card de outra conta) só fica dourado, sem clique
+- [x] Sobreposição: linha "Unificado / Apocalipse" no Status com o mesmo botão
+- [x] Testes: `tests/test_void40.py` e `tests/test_sobreposicao.py`
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login
