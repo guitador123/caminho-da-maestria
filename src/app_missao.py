@@ -141,6 +141,40 @@ class MissaoMixin:
         geral.loc[mascara_g, contador] = depois
         return texto
 
+    # ------------------- Void com andar pela sobreposicao (12/12) ---------
+    def andar_marcado(self, nome, chave):
+        """O andar do Void marcado NESTA semana ('2F'), ou None."""
+        semanais = self.dfs.get(ABA_SEMANAIS)
+        if semanais is None or "Nome" not in semanais.columns:
+            return None
+        coluna = self._coluna_por_banco(semanais, coluna_andar(chave))
+        linhas = semanais.loc[semanais["Nome"].astype(str) == str(nome)]
+        if coluna is None or linhas.empty:
+            return None
+        return andar_da_semana(linhas.iloc[0][coluna], ultimo_reset())
+
+    def marcar_void_com_andar(self, nome, chave, andar):
+        """Marca o Void ja com o andar (sem a janela 1F/2F/3F) e salva."""
+        return self._marcar_no_card(nome, chave, True, andar)
+
+    def trocar_andar_void(self, nome, chave, andar):
+        """Void ja marcado: troca o andar e corrige o contador (desfaz o
+        andar antigo e soma o novo), salvando uma vez so."""
+        antigo = self.andar_marcado(nome, chave)
+        if not antigo or antigo == andar:
+            return False
+        self._aplicar_void(nome, chave, False)
+        aviso = self._aplicar_void(nome, chave, True, andar)
+        self._atualizar_card(str(nome))
+        self._atualizar_cards()
+        self._marcar_modificado()
+        if self.usar_supabase:
+            self.salvar_supabase()
+        rotulo = dict(DUNGEONS_CARD).get(chave, chave)
+        self.status(f"{nome}: {rotulo} {antigo} → {andar}"
+                    + (f" | {aviso}" if aviso else ""))
+        return True
+
     def marcar_missoes(self, nome, missoes, andares=None):
         """Marca/desmarca varias missoes semanais de um personagem.
 

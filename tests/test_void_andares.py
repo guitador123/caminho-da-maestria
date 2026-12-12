@@ -133,3 +133,33 @@ def test_modo_card_marca_e_soma_na_hora():
     app._marcar_no_card("Ai", "void4", False)
     assert app.valor("Ai", "Vazio Apo.") == 5
     assert "desfeito o 2F" in app.ultimo_status
+
+
+# ------------------------- Void com andar pela sobreposicao (12/12) -------
+def test_marcar_com_andar_sem_janela_e_ler_o_andar():
+    app = _App()
+    assert app.andar_marcado("Ai", "void4") is None
+    assert app.marcar_void_com_andar("Ai", "void4", "2F")
+    assert app.valor("Ai", "Vazio Apo.") == 13
+    assert app.andar_marcado("Ai", "void4") == "2F"
+    assert app.andar_marcado("Lire", "void4") is None
+
+
+def test_trocar_o_andar_corrige_a_soma():
+    """Marcou 2F por engano: trocar para 3F soma so a diferenca (+2)."""
+    app = _App()
+    app.marcar_void_com_andar("Ai", "void123", "2F")
+    assert app.valor("Ai", "Vazio Uni.") == 28
+    assert app.trocar_andar_void("Ai", "void123", "3F")
+    assert app.valor("Ai", "Vazio Uni.") == 30
+    assert app.andar_marcado("Ai", "void123") == "3F"
+    assert "2F → 3F" in app.ultimo_status
+    assert app.trocar_andar_void("Ai", "void123", "1F")
+    assert app.valor("Ai", "Vazio Uni.") == 24
+    # mesmo andar ou Void nao marcado: nada muda
+    assert app.trocar_andar_void("Ai", "void123", "1F") is False
+    assert app.trocar_andar_void("Ai", "void4", "2F") is False
+    assert app.valor("Ai", "Vazio Apo.") == 5
+    # e desmarcar depois desfaz o andar ATUAL
+    app._marcar_no_card("Ai", "void123", False)
+    assert app.valor("Ai", "Vazio Uni.") == 20

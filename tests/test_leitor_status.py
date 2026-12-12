@@ -72,3 +72,59 @@ def test_modelos_do_app_iguais_aos_do_bot():
                             "--conferir"], capture_output=True, text=True,
                            encoding="utf-8", timeout=120)
     assert "iguais ao app" in saida.stdout, saida.stdout + saida.stderr
+
+
+# ------------------------------------- Level Chaser no canto (12/12) ------
+NIVEL = os.path.join(RAIZ, "tests", "dados", "nivel")
+RESOLUCOES = [(1128, 634), (1280, 720), (1366, 768), (1600, 900),
+              (1760, 990), (1920, 1080), (2560, 1440)]
+
+
+@pytest.mark.parametrize("valor", ["448", "460"])
+def test_le_o_level_chaser_em_cada_resolucao(valor):
+    rec = Image.open(os.path.join(NIVEL, f"{valor}.png")).convert("RGB")
+    for w, h in RESOLUCOES:
+        menor = rec.resize((round(rec.width * w / 1920), round(rec.height * h / 1080)),
+                           Image.LANCZOS)
+        assert leitor_status.ler_nivel_chaser(
+            np.asarray(leitor_status.para_1080(menor, rec.size))) == int(valor), (w, h)
+
+
+def test_sem_o_numero_dourado_nao_inventa():
+    fundo = np.full((36, 255, 3), (30, 36, 52), np.uint8)
+    assert leitor_status.ler_nivel_chaser(fundo) is None
+    # o Ataque Total da Status (7 digitos laranja) nao passa por nivel
+    assert leitor_status.ler_nivel_chaser(_pixels("status_zero.png")) is None
+
+
+def test_calibracao_das_fontes_em_dia():
+    saida = subprocess.run(["python", os.path.join(RAIZ, "tools", "calibrar_fontes.py"),
+                            "--conferir"], capture_output=True, text=True,
+                           encoding="utf-8", timeout=120)
+    assert saida.stdout.startswith("iguais"), saida.stdout + saida.stderr
+
+
+
+# ------------------------------------------- nivel de colecao (12/12) -----
+@pytest.mark.parametrize("fonte", ["colecao_selo", "colecao_total"])
+def test_le_a_colecao_em_cada_resolucao(fonte):
+    rec = Image.open(os.path.join(RAIZ, "tests", "dados", fonte, "1501.png")).convert("RGB")
+    for w, h in RESOLUCOES:
+        menor = rec.resize((round(rec.width * w / 1920), round(rec.height * h / 1080)),
+                           Image.LANCZOS)
+        assert leitor_status.ler_numero(
+            np.asarray(leitor_status.para_1080(menor, rec.size)), fonte) == 1501, (w, h)
+
+
+def test_colecao_so_na_tela_certa():
+    """Cada fonte confere o fundo: o selo (dourado) nao passa pelo painel
+    grande (azul) e vice-versa; 1 digito solto (outro texto) nao conta."""
+    selo = np.asarray(Image.open(os.path.join(RAIZ, "tests", "dados", "colecao_selo",
+                                              "1501.png")).convert("RGB"))
+    total = np.asarray(Image.open(os.path.join(RAIZ, "tests", "dados", "colecao_total",
+                                               "1501.png")).convert("RGB"))
+    assert leitor_status.ler_numero(selo, "colecao_total") is None
+    assert leitor_status.ler_numero(total, "colecao_selo") is None
+    um = np.full((18, 40, 3), (200, 150, 40), np.uint8)      # fundo dourado
+    um[5:14, 18:21] = 255                                     # um "1" branco
+    assert leitor_status.ler_numero(um, "colecao_selo") is None

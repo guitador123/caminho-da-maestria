@@ -71,8 +71,29 @@ class _App:
 
     def alternar_semanal(self, nome, chave):
         self.marcadas.append((nome, chave))
-        self.semanais[chave] = "Verdadeiro"
+        self.semanais[chave] = ("Falso" if self.semanais.get(chave) == "Verdadeiro"
+                                else "Verdadeiro")
         return True
+
+    # Void com andar (12/12)
+    andares = None
+
+    def andar_marcado(self, nome, chave):
+        return (self.andares or {}).get(chave)
+
+    def marcar_void_com_andar(self, nome, chave, andar):
+        self.andares = {**(self.andares or {}), chave: andar}
+        self.semanais[chave] = "Verdadeiro"
+        self.marcadas.append((nome, chave, andar))
+        return True
+
+    def trocar_andar_void(self, nome, chave, andar):
+        self.marcadas.append(("trocar", chave, andar))
+        self.andares[chave] = andar
+        return True
+
+    def contador_void(self, nome, chave):
+        return ("Void Apocalipse" if chave == "void4" else "Void Unificado"), 20
 
 
 def test_painel_desenha_e_o_clique_marca_a_dungeon(raiz, tmp_path, monkeypatch):
@@ -242,5 +263,141 @@ def test_icone_do_jogo_troca_o_personagem_e_ensina(raiz, tmp_path, monkeypatch):
         # fora de 16:9 nem tira o print
         monkeypatch.setattr(ImageGrab, "grab", lambda **k: 1 / 0)
         painel._conferir_personagem((0, 0, 1024, 768))
+    finally:
+        painel.fechar()
+
+
+
+# ----------------------------------------- Void com andar (12/12) -------
+def test_proximo_andar():
+    assert [so.proximo_andar(a) for a in ("3F", "1F", "2F", "x")] == ["1F", "2F", "3F", "3F"]
+
+
+def _textos(painel):
+    return " ".join(painel.canvas.itemcget(i, "text") for i in painel.canvas.find_all()
+                    if painel.canvas.type(i) == "text")
+
+
+def test_botao_direito_escolhe_e_o_esquerdo_marca_com_o_andar(raiz, tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    app = _App(raiz)
+    app.semanais = {}
+    painel = so.Sobreposicao(raiz, so.ler_prefs())
+    painel.app = app
+    painel.nome = "Ereb"
+    try:
+        painel.desenhar()
+        assert "3F +10" in _textos(painel)                  # comeca em 3F
+        painel.trocar_andar("void4")                        # botao direito
+        assert painel._andar["void4"] == "1F"
+        assert "Void 4 · 1F: +4" in _textos(painel)
+        assert "Void Apocalipse: 20 → 24" in _textos(painel)
+        assert app.marcadas == []                           # so escolheu
+        painel.trocar_andar("void4")
+        painel.alternar("void4")                            # botao esquerdo
+        assert app.marcadas == [("Ereb", "void4", "2F")]    # sem a janela
+        painel.desenhar()
+        assert "2F +8" in _textos(painel)                   # o andar marcado
+        # ja marcado: o botao direito troca no app (2F -> 3F)
+        painel.trocar_andar("void4")
+        assert app.marcadas[-1] == ("trocar", "void4", "3F")
+        assert "Void 4: 2F → 3F · salvo" in _textos(painel)
+        # esquerdo num Void marcado desmarca (o caminho de sempre)
+        painel.alternar("void4")
+        assert app.marcadas[-1] == ("Ereb", "void4")
+        # trocar de personagem volta para 3F
+        painel.trocar_andar("void123")
+        painel.andar(1)
+        assert painel._andar == {} and painel._previa is None
+        # a linha do Void tem o botao direito ligado
+        assert painel.canvas.tag_bind("dg_void4", "<Button-3>")
+        assert not painel.canvas.tag_bind("dg_caminhoabissal", "<Button-3>")
+    finally:
+        painel.fechar()
+
+
+# ---------------------------------------------- Level Chaser (12/12) ----
+def test_caixa_do_nivel_na_proporcao():
+    assert so.caixa_do_nivel((0, 0, 1920, 1080)) == (75, 1012, 330, 1048)
+    assert so.caixa_do_nivel((0, 0, 1280, 720)) == (50, 675, 220, 699)
+    assert so.caixa_do_nivel((0, 0, 1024, 768)) is None
+
+
+def test_level_chaser_do_jogo_aparece_e_salva(raiz, tmp_path, monkeypatch):
+    import os
+    from PIL import Image, ImageGrab
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    raiz_proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    tela = {"img": Image.open(os.path.join(raiz_proj, "tests", "dados", "nivel",
+                                           "460.png")).convert("RGB")}
+    monkeypatch.setattr(ImageGrab, "grab", lambda bbox=None, all_screens=False: tela["img"])
+    app = _App(raiz)
+    app.nivel_chaser = 448
+    salvos = []
+    app.definir_nivel_chaser = lambda v: (salvos.append(v), setattr(app, "nivel_chaser", v))
+    painel = so.Sobreposicao(raiz, so.ler_prefs())
+    painel.app = app
+    painel.nome = "Ereb"
+    jogo = (0, 0, 1920, 1080)
+    try:
+        painel.desenhar()
+        assert "Lv. Chaser 448" in _textos(painel)
+        painel._conferir_nivel(jogo)
+        assert painel._nivel_lido is None            # espera repetir
+        painel._conferir_nivel(jogo)
+        assert painel._nivel_lido == 460
+        assert "LEVEL CHASER NO JOGO" in _textos(painel) and "no app: 448" in _textos(painel)
+        painel.salvar_nivel()
+        assert salvos == [460]
+        painel._conferir_nivel(jogo)
+        painel._conferir_nivel(jogo)
+        assert painel._nivel_lido is None            # agora igual ao app
+        # outro valor ignorado nao volta
+        app.nivel_chaser = 100
+        painel._conferir_nivel(jogo)
+        painel.ignorar_nivel() if painel._nivel_lido else None
+        painel._nivel_lido = 460
+        painel.ignorar_nivel()
+        painel._conferir_nivel(jogo)
+        painel._conferir_nivel(jogo)
+        assert painel._nivel_lido is None
+    finally:
+        painel.fechar()
+
+
+
+def test_colecao_do_jogo_aparece_e_salva(raiz, tmp_path, monkeypatch):
+    import os
+    from PIL import Image, ImageGrab
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    raiz_proj = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    total = Image.open(os.path.join(raiz_proj, "tests", "dados", "colecao_total",
+                                    "1501.png")).convert("RGB")
+    vazio = Image.new("RGB", (40, 18), (20, 24, 36))
+    # o "print" da area do painel grande traz o 1501; o resto, nada
+    monkeypatch.setattr(ImageGrab, "grab", lambda bbox=None, all_screens=False:
+                        total if bbox == (1250, 330, 1334, 370) else vazio)
+    app = _App(raiz)
+    app.nivel_chaser, app.colecao_cartas = 460, 1480
+    salvos = []
+    app.definir_colecao_cartas = lambda v: (salvos.append(v), setattr(app, "colecao_cartas", v))
+    app.definir_nivel_chaser = lambda v: salvos.append(("nivel", v))
+    painel = so.Sobreposicao(raiz, so.ler_prefs())
+    painel.app = app
+    painel.nome = "Ereb"
+    jogo = (0, 0, 1920, 1080)
+    try:
+        painel.desenhar()
+        assert "Lv. Chaser 460  ·  Coleção 1.480" in _textos(painel)
+        for _ in range(2):
+            for chave in so.VALORES_DA_CONTA:
+                painel._conferir_valor(jogo, chave)
+        assert painel._lido.get("colecao") == 1501 and painel._lido.get("nivel") is None
+        assert "COLEÇÃO NO JOGO" in _textos(painel) and "no app: 1480" in _textos(painel)
+        painel.salvar_valor("colecao")
+        assert salvos == [1501]
+        painel._conferir_valor(jogo, "colecao")
+        painel._conferir_valor(jogo, "colecao")
+        assert painel._lido.get("colecao") is None        # agora igual ao app
     finally:
         painel.fechar()
