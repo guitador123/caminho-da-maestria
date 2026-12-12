@@ -23,6 +23,16 @@ proporcao e ampliada/reduzida para a escala de 1920x1080). A leitura completa so
 laranja do Ataque Total aparece e a imagem mudou. Pode ser desligada em
 Minha conta ("Ler o status na tela").
 
+Level Chaser e colecao (12/12): o "(460)" ao lado do icone e o nivel de
+colecao (o selo da janela Colecao ou o "Nivel de Colecao Total") sao lidos
+junto com o icone; o painel mostra os do app e, quando o do jogo e
+diferente, oferece Salvar / Ignorar.
+
+Void com andar (12/12): nas linhas do Void 4 e do Void (1, 2 e 3), uma
+etiqueta mostra o andar ("3F +10", comeca sempre em 3F). Botao direito troca
+o andar (3F -> 1F -> 2F); botao esquerdo marca ja com ele, sem a janela
+1F/2F/3F. Ja marcado, o botao direito troca o andar e corrige a soma.
+
 Fase 3 (11/12): o painel reconhece o personagem pelo icone do canto
 inferior esquerdo do jogo (src/identificar_personagem.py) e troca sozinho
 quando ele muda. Icone que ainda nao conhece: o painel oferece "Estou
@@ -174,6 +184,13 @@ def deve_aparecer(jogo, area, frente, pid_frente, meu_pid, app_hwnd):
 AREA_DO_STATUS = (50, 690, 405, 310)
 CICLOS_DO_STATUS = 4                 # le a cada 4 x 0,4 s = 1,6 s
 CICLOS_DO_ICONE = 5                  # icone do personagem: a cada 2 s
+ANDARES = ["1F", "2F", "3F"]
+ANDAR_INICIAL = "3F"
+
+
+def proximo_andar(andar):
+    """3F -> 1F -> 2F -> 3F (o botao direito)."""
+    return ANDARES[(ANDARES.index(andar) + 1) % len(ANDARES)] if andar in ANDARES else ANDAR_INICIAL
 CAMPOS_DO_STATUS = [("ataque_total", "poder", "Ataque Total", False),
                     ("ataque", "ataque", "Ataque", False),
                     ("ataque_especial", "ataque_especial", "Ataque Especial", False),
@@ -193,6 +210,34 @@ def caixa_do_status(jogo):
     x, y, w, h = AREA_DO_STATUS
     x1, y1, x2, y2 = leitor_status.escalar_caixa((x, y, x + w, y + h), gw, gh)
     return gx + x1, gy + y1, gx + x2, gy + y2
+
+
+def caixa_da_fonte(jogo, fonte):
+    """Onde fica o numero de uma fonte (leitor_status.FONTES) na tela."""
+    import leitor_status
+    if jogo is None or not leitor_status.eh_16_9(*jogo[2:]):
+        return None
+    gx, gy, gw, gh = jogo
+    x1, y1, x2, y2 = leitor_status.escalar_caixa(leitor_status.FONTES[fonte]["area"], gw, gh)
+    return gx + x1, gy + y1, gx + x2, gy + y2
+
+
+def caixa_do_nivel(jogo):
+    """Onde fica a linha "Lv.90(460)Nick" na tela (resolucoes 16:9)."""
+    return caixa_da_fonte(jogo, "nivel")
+
+
+# os valores da conta que o painel le do jogo (um por conta, nao por
+# personagem): de onde ler, o que esta no app e como salvar
+VALORES_DA_CONTA = {
+    "nivel": {"fontes": ["nivel"], "titulo": "LEVEL CHASER NO JOGO",
+              "nome": "Level Chaser", "app": "nivel_chaser",
+              "salvar": "definir_nivel_chaser", "maximo": 999},
+    "colecao": {"fontes": ["colecao_total", "colecao_selo"],
+                "titulo": "COLEÇÃO NO JOGO", "nome": "Coleção de cartas",
+                "app": "colecao_cartas", "salvar": "definir_colecao_cartas",
+                "maximo": 2500},
+}
 
 
 def tem_ataque_total(rgb):
@@ -284,6 +329,12 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_leitura = None
         self._ignorada = None
         self._ultimo_recorte = None
+        # Level Chaser e colecao lidos no jogo: {chave: valor a mostrar}
+        self._lido = {}
+        self._lido_antes = {}
+        self._ignorado = {}
+        self._andar = {}                 # Void: o andar escolhido (botao direito)
+        self._previa = None              # o texto da previa do andar
         self._icone = None               # fase 3: o icone do canto do jogo
         self._icone_hash = None
         self._detectado = None
@@ -407,6 +458,9 @@ class Sobreposicao(tk.Toplevel):
                               tags=(tag,))
             self._texto(36, y + 1, rotulo, 11, CORES["fraco"] if feito else CORES["texto"],
                         "normal" if feito else "bold", tags=(tag,))
+            if chave in ("void4", "void123"):
+                self._etiqueta_andar(chave, feito, y, tag)
+                c.tag_bind(tag, "<Button-3>", lambda e, k=chave: self.trocar_andar(k))
             c.tag_bind(tag, "<Button-1>", lambda e, k=chave: self.alternar(k))
             c.tag_bind(tag, "<Enter>", lambda e, f=fundo: (
                 c.itemconfigure(f, fill=CORES["hover"]), c.configure(cursor="hand2")))
@@ -423,12 +477,172 @@ class Sobreposicao(tk.Toplevel):
         for i, (a, b) in enumerate(pares):
             self._texto(10, y + 28 + i * 20, a, 10, CORES["texto"], "bold")
             self._texto(132, y + 28 + i * 20, b, 10, CORES["texto"], "bold")
-        y += 70
+        nivel = int(getattr(self.app, "nivel_chaser", 0) or 0)
+        colecao = int(getattr(self.app, "colecao_cartas", 0) or 0)
+        self._texto(10, y + 68, f"Lv. Chaser {nivel}  ·  Coleção {colecao:,}".replace(",", "."),
+                    9, CORES["suave"], "bold")
+        y += 92
+        for chave in VALORES_DA_CONTA:
+            if self._lido.get(chave) is not None:
+                y = self._desenhar_valor(y, chave)
         if self._leitura:
             y = self._desenhar_leitura(y, dados)
+        if self._previa:
+            c.create_rectangle(6, y - 4, w - 6, y + 34, fill="#1c1636", outline=CORES["roxo"])
+            self._texto(14, y, self._previa[0], 9, CORES["texto"], "bold")
+            self._texto(14, y + 16, self._previa[1], 9, CORES["suave"])
+            y += 44
         self._texto(10, y, "Clique na dungeon para marcar.", 8, CORES["fraco"])
-        self._texto(10, y + 16, "Arraste pelo topo · – recolhe.", 8, CORES["fraco"])
-        self._ajustar(y + 36)
+        self._texto(10, y + 16, "Void: botão direito troca o andar.", 8, CORES["fraco"])
+        self._texto(10, y + 32, "Arraste pelo topo · – recolhe.", 8, CORES["fraco"])
+        self._ajustar(y + 52)
+
+    # ------------------------------ Level Chaser e colecao (12/12) --------
+    def _valor_no_app(self, chave):
+        return int(getattr(self.app, VALORES_DA_CONTA[chave]["app"], 0) or 0)
+
+    def _desenhar_valor(self, y, chave):
+        c = self.canvas
+        lido = self._lido[chave]
+        c.create_rectangle(6, y, LARGURA - 6, y + 84, fill="#1c1636", outline=CORES["roxo"])
+        self._texto(14, y + 8, VALORES_DA_CONTA[chave]["titulo"], 9, CORES["roxo"], "bold")
+        self._texto(14, y + 26, f"{lido}", 12, CORES["texto"], "bold")
+        self._texto(LARGURA - 14, y + 30, f"no app: {self._valor_no_app(chave)}", 9,
+                    CORES["suave"], "normal", "ne")
+        self._botao(14, y + 54, "Salvar", lambda: self.salvar_valor(chave),
+                    f"salvar_{chave}", 110)
+        c.itemconfigure(c.find_withtag(f"salvar_{chave}")[0], fill="#1f7a4d")
+        self._botao(132, y + 54, "Ignorar", lambda: self.ignorar_valor(chave),
+                    f"ignorar_{chave}", 90)
+        return y + 92
+
+    def salvar_valor(self, chave):
+        lido = self._lido.get(chave)
+        if lido is not None:
+            info = VALORES_DA_CONTA[chave]
+            try:
+                getattr(self.app, info["salvar"])(lido)
+                self.app.status(f"{info['nome']} {lido} salvo pela sobreposição.")
+            except Exception as erro:
+                falha(f"[Sobreposicao] salvar {info['nome']}", erro)
+        self._lido[chave] = None
+        self.after(150, self.desenhar)
+
+    def ignorar_valor(self, chave):
+        self._ignorado[chave] = self._lido.get(chave)
+        self._lido[chave] = None
+        self.desenhar()
+
+    # (os nomes de antes, do Level Chaser)
+    def salvar_nivel(self):
+        self.salvar_valor("nivel")
+
+    def ignorar_nivel(self):
+        self.ignorar_valor("nivel")
+
+    @property
+    def _nivel_lido(self):
+        return self._lido.get("nivel")
+
+    @_nivel_lido.setter
+    def _nivel_lido(self, valor):
+        self._lido["nivel"] = valor
+
+    def _ler_fonte(self, area, fonte):
+        caixa = caixa_da_fonte(area, fonte)
+        if caixa is None:
+            return None
+        import numpy as np
+        from PIL import ImageGrab
+        import leitor_status
+        x1, y1, x2, y2 = leitor_status.FONTES[fonte]["area"]
+        recorte = np.asarray(leitor_status.para_1080(
+            ImageGrab.grab(bbox=caixa, all_screens=True), (x2 - x1, y2 - y1)).convert("RGB"))
+        return leitor_status.ler_numero(recorte, fonte)
+
+    def _conferir_valor(self, area, chave):
+        """Le o valor no jogo (a 1a fonte que achar); mostra quando se repete,
+        e diferente do app e nao foi ignorado."""
+        info = VALORES_DA_CONTA[chave]
+        lido = None
+        try:
+            for fonte in info["fontes"]:
+                lido = self._ler_fonte(area, fonte)
+                if lido is not None:
+                    break
+        except Exception as erro:
+            falha(f"[Sobreposicao] ler {info['nome']}", erro)
+            return
+        anterior = self._lido_antes.get(chave)
+        self._lido_antes[chave] = lido
+        mostrar = (lido is not None and lido == anterior and lido != self._valor_no_app(chave)
+                   and lido != self._ignorado.get(chave) and 0 <= lido <= info["maximo"])
+        novo = lido if mostrar else None
+        if novo != self._lido.get(chave) and (mostrar or self._lido.get(chave) is not None):
+            self._lido[chave] = novo
+            self.desenhar()
+
+    def _conferir_nivel(self, area):
+        self._conferir_valor(area, "nivel")
+
+    # -------------------------------------------- Void com andar (12/12) --
+    def andar_do_void(self, chave, feito):
+        """O andar da etiqueta: o marcado nesta semana ou o escolhido."""
+        if feito:
+            try:
+                marcado = self.app.andar_marcado(self.nome, chave)
+            except Exception:
+                marcado = None
+            if marcado:
+                return marcado
+        return self._andar.get(chave, ANDAR_INICIAL)
+
+    def _etiqueta_andar(self, chave, feito, y, tag):
+        from dados_app import ANDARES_VOID
+        andar = self.andar_do_void(chave, feito)
+        texto = f"{andar} +{ANDARES_VOID[andar]}"
+        x2 = LARGURA - 12
+        x1 = x2 - 54
+        if feito:
+            self.canvas.create_rectangle(x1, y + 1, x2, y + 19, fill="#1f7a4d",
+                                         outline="", tags=(tag, f"andar_{chave}"))
+            cor = "#ffffff"
+        else:
+            self.canvas.create_rectangle(x1, y + 1, x2, y + 19, fill=FUNDO,
+                                         outline=CORES["roxo"] if chave in self._andar
+                                         else "#5a5478", tags=(tag, f"andar_{chave}"))
+            cor = CORES["texto"] if chave in self._andar else CORES["suave"]
+        self._texto((x1 + x2) / 2, y + 10, texto, 8, cor, "bold", "center",
+                    tags=(tag, f"andar_{chave}"))
+
+    def trocar_andar(self, chave):
+        """Botao direito: escolhe o proximo andar. Ja marcado, troca o andar
+        no app (desfaz a soma antiga e aplica a nova)."""
+        from card_personagem import _verdadeiro
+        from dados_app import ANDARES_VOID
+        dados = self._dados() or {}
+        feito = _verdadeiro((dados.get("semanais") or {}).get(chave))
+        novo = proximo_andar(self.andar_do_void(chave, feito))
+        rotulo = "Void 4" if chave == "void4" else "Void (1, 2 e 3)"
+        try:
+            contador, atual = self.app.contador_void(self.nome, chave)
+        except Exception:
+            contador, atual = "", 0
+        if feito:
+            antigo = self.andar_do_void(chave, True)
+            try:
+                self.app.trocar_andar_void(self.nome, chave, novo)
+            except Exception as erro:
+                falha("[Sobreposicao] trocar o andar do Void", erro)
+                return
+            depois = atual - ANDARES_VOID.get(antigo, 0) + ANDARES_VOID[novo]
+            self._previa = (f"{rotulo}: {antigo} → {novo} · salvo",
+                            f"{contador}: {atual} → {depois}")
+        else:
+            self._andar[chave] = novo
+            self._previa = (f"{rotulo} · {novo}: +{ANDARES_VOID[novo]} (clique para marcar)",
+                            f"{contador}: {atual} → {atual + ANDARES_VOID[novo]}")
+        self.desenhar()
 
     def _desenhar_leitura(self, y, dados):
         """O bloco "Status na tela" com Salvar / Ignorar (fase 2)."""
@@ -487,6 +701,7 @@ class Sobreposicao(tk.Toplevel):
 
     def _trocar_para(self, nome):
         self.nome = nome
+        self._andar, self._previa = {}, None
         self._ultima_leitura = None
         self._ultimo_recorte = None
         self._leitura = None
@@ -576,6 +791,7 @@ class Sobreposicao(tk.Toplevel):
             return
         indice = nomes.index(self.nome) if self.nome in nomes else -passo
         self.nome = nomes[(indice + passo) % len(nomes)]
+        self._andar, self._previa = {}, None
         self._ultima_leitura = None          # le de novo para o novo personagem
         self._ultimo_recorte = None
         self._leitura = None
@@ -590,6 +806,20 @@ class Sobreposicao(tk.Toplevel):
 
     def alternar(self, chave):
         """Marca/desmarca a dungeon (salva na hora, como no card)."""
+        from card_personagem import _verdadeiro
+        dados = self._dados() or {}
+        feito = _verdadeiro((dados.get("semanais") or {}).get(chave))
+        self._previa = None
+        if chave in ("void4", "void123") and not feito:
+            # ja com o andar da etiqueta (sem a janela 1F/2F/3F)
+            try:
+                self.app.marcar_void_com_andar(self.nome, chave,
+                                               self._andar.get(chave, ANDAR_INICIAL))
+            except Exception as erro:
+                falha("[Sobreposicao] marcar o Void", erro)
+            self._andar.pop(chave, None)
+            self.after(150, self.desenhar)
+            return
         try:
             janela = self.app.alternar_semanal(self.nome, chave)
             if janela is not None and hasattr(janela, "attributes"):
@@ -654,6 +884,8 @@ class Sobreposicao(tk.Toplevel):
                     self._conferir_status(area)
                 if self._ciclo % CICLOS_DO_ICONE == 0:
                     self._conferir_personagem(area)
+                    for chave in VALORES_DA_CONTA:
+                        self._conferir_valor(area, chave)
             elif self._visivel:
                 self.withdraw()
                 self._visivel = False

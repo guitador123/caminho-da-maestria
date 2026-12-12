@@ -214,10 +214,10 @@ def _glifos_da_linha(v, xi, l, verde):
     return [_caracteristicas(v, c) for c in juntos]
 
 
-def classificar(glifo):
+def classificar(glifo, lista=None):
     if glifo["bh"] <= 4:
         return "."
-    fs, aspectos, cars = modelos()
+    fs, aspectos, cars = lista or modelos()
     d = ((fs - glifo["f"]) ** 2).sum(axis=1) + 8 * (aspectos - glifo["aspecto"]) ** 2
     return cars[int(np.argmin(d))]
 
@@ -278,3 +278,202 @@ def ler_status(rgb):
     if any(leitura.get(k) is None for k in OBRIGATORIOS):
         return None
     return leitura
+
+
+# ------------------------- numeros de outras telas do jogo (12/12) --------
+# Cada "fonte" e um numero num lugar fixo da tela (na proporcao), numa cor:
+#   nivel          "Lv.90(460)Nick" ao lado do icone: o Level Chaser, dourado,
+#                  entre parenteses (acima da barra de EXP, que e laranja).
+#                  Com uma janela aberta o jogo escurece o fundo: so e lido
+#                  sem janela aberta.
+#   colecao_selo   o selo do botao "Recompensas de Colecao" (janela Colecao),
+#                  branco e pequeno (~10 px)
+#   colecao_total  "Nivel de Colecao Total" (janela Recompensa de Colecao),
+#                  branco e grande (~23 px)
+# As areas sao da tela 1920x1080. Os modelos de cada fonte ficam em
+# modelos_fontes.json (tools/calibrar_fontes.py) e somam com os da Status.
+
+
+def _dourado(rgb):
+    r, g, b = (rgb[..., i].astype(int) for i in range(3))
+    return (r > 170) & (g > 100) & (b < 120) & (r - b > 90)
+
+
+def _branco(rgb, limiar=185):
+    a = rgb[..., :3].astype(int)
+    return (a.min(axis=2) > limiar) & (a.max(axis=2) - a.min(axis=2) < 70)
+
+
+def _branco_do_selo(rgb):
+    # os digitos do selo sao bem pequenos: em resolucao menor o branco fica
+    # mais fraco (o fundo do selo e dourado/marrom, nao passa de 160)
+    return _branco(rgb, 160)
+
+
+def _fundo_dourado(rgb):
+    a = rgb[..., :3].astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return float(((r > g) & (g > b) & (r > 110) & (r - b > 60)).mean()) > 0.5
+
+
+def _fundo_azul(rgb):
+    a = rgb[..., :3].astype(int)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return float(((b > r + 15) & (b > g) & (b < 160)).mean()) > 0.5
+
+
+# "fundo": a area tem que ter o fundo da tela certa (em outra tela, o mesmo
+# lugar tem outros textos brancos). A colecao tem pelo menos 3 digitos:
+# outro texto da mesma cor no lugar (ex.: no inventario) sai com 1.
+FONTES = {
+    "nivel": {"area": (75, 1012, 330, 1048), "cor": _dourado, "parenteses": True,
+              "digitos": (1, 3), "fundo": None},
+    "colecao_selo": {"area": (1346, 198, 1386, 216), "cor": _branco_do_selo,
+                     "parenteses": False, "digitos": (3, 4), "fundo": _fundo_dourado},
+    "colecao_total": {"area": (1250, 330, 1334, 370), "cor": _branco,
+                      "parenteses": False, "digitos": (3, 4), "fundo": _fundo_azul},
+}
+AREA_DO_NIVEL = FONTES["nivel"]["area"]
+_MODELOS_FONTES = {}
+
+
+def _arquivo_de_dados(nome):
+    arq = os.path.join(os.path.dirname(os.path.abspath(__file__)), nome)
+    if not os.path.exists(arq):
+        import caminhos
+        arq = os.path.join(caminhos.assets_dir(), "assets", nome)
+    return arq
+
+
+def modelos_da_fonte(fonte):
+    """Os modelos da Status + os da fonte (modelos_fontes.json)."""
+    if fonte not in _MODELOS_FONTES:
+        arq = _arquivo_de_dados("modelos_fontes.json")
+        extras = []
+        if os.path.exists(arq):
+            with open(arq, encoding="utf-8") as f:
+                extras = json.load(f).get(fonte, [])
+        fs, aspectos, cars = modelos()
+        if extras:
+            fs = np.vstack([fs, np.array([m["f"] for m in extras], dtype=np.float64)])
+            aspectos = np.concatenate([aspectos, [m["aspecto"] for m in extras]])
+            cars = cars + [m["car"] for m in extras]
+        _MODELOS_FONTES[fonte] = (fs, aspectos, cars)
+    return _MODELOS_FONTES[fonte]
+
+
+def ler_numero(rgb, fonte):
+    """O numero da `fonte` num recorte da area dela (na escala de 1080);
+    None se nao achar um numero com a quantidade certa de digitos."""
+    fundo = FONTES[fonte]["fundo"]
+    if fundo is not None and not fundo(np.asarray(rgb)):
+        return None
+    glifos = glifos_da_fonte(rgb, fonte)
+    if not glifos:
+        return None
+    lista = modelos_da_fonte(fonte)
+    digitos = "".join(classificar(g, lista) for g in glifos)
+    menos, mais = FONTES[fonte]["digitos"]
+    if not digitos.isdigit() or not menos <= len(digitos) <= mais:
+        return None
+    return int(digitos)
+
+
+def glifos_da_fonte(rgb, fonte):
+    """Os glifos (caracteristicas) dos digitos da fonte no recorte."""
+    a = np.asarray(rgb)[..., :3]
+    m = FONTES[fonte]["cor"](a)
+    # so a faixa do texto (a barra de EXP, no nivel, e larga e continua;
+    # o texto e picado): fica a faixa de linhas com mais "picos"
+    linhas = m.any(axis=1)
+    faixas, f0 = [], -1
+    for y in range(len(linhas) + 1):
+        t = y < len(linhas) and linhas[y]
+        if t and f0 < 0:
+            f0 = y
+        if not t and f0 >= 0:
+            faixas.append((f0, y - 1))
+            f0 = -1
+    if not faixas:
+        return None
+
+    def picos(f):
+        col = m[f[0]:f[1] + 1].any(axis=0).astype(int)
+        return int(np.abs(np.diff(col)).sum())
+    y0, y1 = max(faixas, key=picos)
+    m = m.copy()
+    m[:y0] = False
+    m[y1 + 1:] = False
+    faixa = m[y0:y1 + 1]
+    col = faixa.sum(axis=0)
+    blocos, b0 = [], -1
+    for x in range(len(col) + 1):
+        t = x < len(col) and col[x] > 0
+        if t and b0 < 0:
+            b0 = x
+        if not t and b0 >= 0:
+            blocos.append((b0, x - 1))
+            b0 = -1
+    if not blocos:
+        return None
+
+    def altura(x0, x1):
+        yy = np.nonzero(m[:, x0:x1 + 1].any(axis=1))[0]
+        return int(yy[-1] - yy[0] + 1)
+
+    alturas = {bl: altura(*bl) for bl in blocos}
+    largos = [h for (x0, x1), h in alturas.items() if x1 - x0 + 1 > 0.5 * h]
+    alt_digito = min(largos) if largos else min(alturas.values())
+    if FONTES[fonte]["parenteses"]:
+        # o numero sempre vem entre parenteses: o glifo FINO de cada ponta e
+        # o parentese (um "1" no meio continua; em resolucao menor o
+        # parentese fica quase da altura dos digitos)
+        fino = lambda bl: bl[1] - bl[0] + 1 <= 0.5 * alturas[bl]   # noqa: E731
+        if blocos and fino(blocos[0]):
+            blocos = blocos[1:]
+        if blocos and fino(blocos[-1]):
+            blocos = blocos[:-1]
+    # digitos grudados: corta na largura de um digito, no vale mais fraco
+    separados = []
+    for x0, x1 in blocos:
+        bw = x1 - x0 + 1
+        partes = max(1, _arredondar(bw / (0.78 * alt_digito)))
+        comeco = x0
+        for k in range(1, partes):
+            alvo = _arredondar(x0 + bw * k / partes)
+            janela = range(max(comeco + 2, alvo - 2), min(x1 - 1, alvo + 3))
+            corte = min(janela, key=lambda x: int(m[:, x].sum())) if len(janela) else alvo
+            separados.append((comeco, corte - 1))
+            comeco = corte + 1
+        separados.append((comeco, x1))
+    m_max = a.max(axis=2).astype(np.float64)
+    v = np.clip((m_max - 140) / 115, 0, 1).astype(np.float32).astype(np.float64)
+    glifos = []
+    for x0, x1 in separados:
+        yy = np.nonzero(m[:, x0:x1 + 1].any(axis=1))[0]
+        if x1 < x0 or not len(yy):
+            continue                          # sobra vazia de um corte
+        c = {"x0": x0, "x1": x1, "y0": int(yy[0]), "y1": int(yy[-1]),
+             "maxv": float(v[yy[0]:yy[-1] + 1, x0:x1 + 1].max())}
+        glifos.append(_caracteristicas(v, c))
+    return glifos
+
+
+def recorte_da_fonte(tela, fonte):
+    """A area da fonte, na escala de 1920x1080, de um print 16:9 inteiro."""
+    area = FONTES[fonte]["area"]
+    x1, y1, x2, y2 = area
+    return para_1080(tela.crop(escalar_caixa(area, *tela.size)), (x2 - x1, y2 - y1))
+
+
+# o Level Chaser (os nomes de antes)
+def ler_nivel_chaser(rgb):
+    return ler_numero(rgb, "nivel")
+
+
+def glifos_do_nivel(rgb):
+    return glifos_da_fonte(rgb, "nivel")
+
+
+def recorte_do_nivel(tela):
+    return recorte_da_fonte(tela, "nivel")
