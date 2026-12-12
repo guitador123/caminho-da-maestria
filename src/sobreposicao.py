@@ -359,7 +359,7 @@ class Sobreposicao(tk.Toplevel):
         self._texto(60, 9, self.nome or "Sem personagem", 14, CORES["texto"], "bold",
                     tags=("arrastar",))
         poder = int(dados.get("poder") or 0)
-        self._texto(60, 34, f"Ataque Total {poder:,}".replace(",", "."), 10,
+        self._texto(60, 31, f"Ataque Total {poder:,}".replace(",", "."), 10,
                     CORES["ouro"], "bold", tags=("arrastar",))
         for evento, func in (("<Button-1>", self._comecar_arrasto),
                              ("<B1-Motion>", self._arrastar),
@@ -377,7 +377,8 @@ class Sobreposicao(tk.Toplevel):
             return
         topo_fim = 66
         if self._detectado and self._detectado == self.nome:
-            self._texto(w - 10, 38, "● detectado", 8, CORES["verde"], "bold", "ne")
+            # (linha propria: ao lado, um Ataque Total grande cobria o selo)
+            self._texto(60, 50, "● detectado no jogo", 8, CORES["verde"], "bold")
         elif self._detectado is None and self._desconhecido >= 2 and self._icone is not None:
             # icone que o painel ainda nao conhece: ensinar (1 vez por personagem)
             self._texto(10, 70, "Não reconheci o personagem no jogo.", 8, CORES["suave"])
