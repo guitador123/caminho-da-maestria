@@ -21,8 +21,8 @@ a = Analysis(
            (os.path.join(SPECPATH, 'assets', 'chaser'), 'assets/chaser'),
            # os modelos de digitos do leitor do Status (sobreposicao, fase 2)
            (os.path.join(SPECPATH, 'src', 'modelos_digitos.json'), 'assets'),
-           # e os da fonte do Level Chaser no canto do jogo
-           (os.path.join(SPECPATH, 'src', 'modelos_nivel.json'), 'assets'),
+           # e os das outras telas (Level Chaser, colecao)
+           (os.path.join(SPECPATH, 'src', 'modelos_fontes.json'), 'assets'),
            # os icones do canto do jogo (sobreposicao, fase 3)
            (os.path.join(SPECPATH, 'assets', 'hud'), 'assets/hud'),
            # so os PNGs (a pasta tem um .venv de 400 MB e varios logs)
