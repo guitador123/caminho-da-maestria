@@ -184,6 +184,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
             self.carregar_do_supabase()
             # o bot do Discord salvou um personagem: o card se atualiza sozinho
             self._iniciar_aviso_discord()
+            # sobreposicao no jogo (preferencia deste PC; desligada nao roda)
+            self.after(800, self._iniciar_sobreposicao)
             # 1o login depois do reset de quarta: abre a evolucao sozinha
             self.after(1500, self._verificar_resumo_semanal)
         elif self.excel_path:
@@ -502,6 +504,14 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
             falha("[Propriedades] abrir a edicao", e)
             self.status(f"Erro ao abrir as propriedades de {nome}: {e}")
             return None
+
+    def _iniciar_sobreposicao(self):
+        try:
+            import sobreposicao
+            if sobreposicao.ligada():
+                sobreposicao.ligar(self)
+        except Exception as e:
+            falha("[Sobreposicao] abrir ao iniciar", e)
 
     def _abrir_despertar(self, nome):
         """Edicao rapida do Despertar e da Libertacao (11/12)."""

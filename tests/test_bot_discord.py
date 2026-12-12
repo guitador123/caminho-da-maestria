@@ -204,6 +204,7 @@ def test_modelos_cobrem_todos_os_digitos_e_a_calibracao_esta_em_dia():
                            encoding="utf-8", timeout=120)
     assert saida.returncode == 0, saida.stdout + saida.stderr
     assert "iguais ao index.ts" in saida.stdout
+    assert "iguais ao app" in saida.stdout          # src/modelos_digitos.json
 
 
 # ------------------------------------------------- comandos no Discord ----
