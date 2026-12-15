@@ -79,6 +79,24 @@ def test_desafios_semanais_feitos():
     assert desafios["por_desafio"]["caminhoabissal"] == 1
 
 
+def test_terra_do_julgamento_conta_no_maximo_3():
+    personagens = {f"P{i}": {"desafios": {"terradojulgamento", "void4"}}
+                   for i in range(5)}
+    desafios = h.contagem_desafios({"personagens": personagens})
+    assert desafios["por_desafio"]["terradojulgamento"] == 3
+    assert desafios["maximo_por_desafio"]["terradojulgamento"] == 3
+    assert desafios["por_desafio"]["void4"] == 5
+    assert desafios["maximo"] == 6 * 5 + 3
+    assert desafios["total"] == 5 + 3
+
+
+def test_terra_com_menos_de_3_personagens():
+    personagens = {"A": {"desafios": {"terradojulgamento"}}, "B": {"desafios": set()}}
+    desafios = h.contagem_desafios({"personagens": personagens})
+    assert desafios["maximo_por_desafio"]["terradojulgamento"] == 2
+    assert desafios["por_desafio"]["terradojulgamento"] == 1
+
+
 def test_evolucao_por_personagem_do_mais_forte_ao_mais_fraco():
     linhas = h.evolucao_personagens(h.de_historico(HISTORICO))
     assert linhas[0] == ("Elesis", [500_000, 550_000], 550_000, 50_000)

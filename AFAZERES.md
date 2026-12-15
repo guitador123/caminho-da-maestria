@@ -353,6 +353,44 @@ Pedido (12/12): ao chegar em 40, destacar; com 40 ou mais, virar um botão que t
 - [x] Sobreposição: linha "Unificado / Apocalipse" no Status com o mesmo botão
 - [x] Testes: `tests/test_void40.py` e `tests/test_sobreposicao.py`
 
+### 31. Guilda: comparar o card de um membro com o seu
+Ideia de 14/12.
+- [ ] Na aba Guilda, ao ver o card de um membro, poder comparar com o **seu próprio personagem**
+- [ ] Só o mesmo personagem (ex.: o Uno da pessoa × o seu Uno); se você não tem esse personagem, a comparação não aparece
+- [ ] Qualquer membro pode comparar com qualquer outro da guilda, desde que **os dois** tenham alguma informação nesse personagem (status, equipamentos, progresso...); se um dos dois estiver vazio, a comparação não aparece
+
+### 32. Aba "Runas"
+Ideia de 14/12.
+- [ ] Nova aba "Runas" na barra do topo, para as runas de **Status** e de **Habilidades**
+- [ ] Tutorial de como selecionar as runas
+- [ ] Marcar quais runas cada personagem tem equipadas
+
+### 33. Aba "Build"
+Ideia de 14/12.
+- [ ] Nova aba "Build" na barra do topo
+- [ ] Quais habilidades usar em algumas ocasiões
+- [ ] As passivas usáveis
+- [ ] Como seguir a árvore de talentos de cada personagem
+
+### 34. Separação por guilda
+Ideia de 14/12.
+- [ ] Ranking separado por guilda (cada guilda com o seu)
+- [ ] Espaço no perfil para colocar a guilda a que a pessoa pertence
+- [ ] Uma guilda não pode ver outra guilda (aba Guilda, Ranking e dados no Supabase/RLS)
+
+### 35. Aba "Sugestão" (anônima)
+Ideia de 14/12.
+- [ ] Nova aba "Sugestão" na barra do topo
+- [ ] Cada player pode mandar uma **sugestão de melhoria** ou um **reporte de bug**
+- [ ] **Anônimo**: a mensagem não guarda quem mandou (sem user_id, sem nick)
+- [ ] Ideias para fazer (ver a conversa de 14/12):
+  - tabela `sugestoes` sem coluna de autor; o envio passa por uma função no Supabase que só insere
+  - limite de envios por dia com um hash do usuário que não dá para voltar ao nick (contra spam)
+  - código de acompanhamento (ex.: `#A7F3`) para a pessoa ver o status sem se identificar
+  - no bug, anexar sozinho só dados técnicos: versão do app, resolução, escala do Windows
+  - print opcional, com aviso de que o nick pode aparecer
+  - aviso no Discord quando chegar uma nova (pelo bot que já existe)
+
 ### 13. Histórico de evolução ✅
 - [x] **Banco** (`sql/historico_semanal.sql`): o reset de quarta 03h tira uma "foto" de cada personagem ANTES de zerar (Ataque Total, as 12 peças do Void e os 7 desafios da semana) em `user_historico_semanal`. Só o dono lê (RLS); só a função do reset grava. Se a foto falhar, o reset continua
 - [x] **1ª foto conferida (25/11):** o reset de quarta 03h gravou a semana 2026-11-25 com `nivel_chaser` e `colecao_cartas` (a função atualizada pelo `sql/colecao_cartas.sql` está valendo); a Evolução abriu sozinha no 1º login

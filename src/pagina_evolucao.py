@@ -477,7 +477,8 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
              [("Equipamentos", ROXO), ("Acessórios", LILAS)]),
             ("Desafios semanais feitos",
              [([h.contagem_desafios(s)["total"] for s in todas], AMARELO)],
-             quantos * len(h.DESAFIOS), [("Desafios", AMARELO)])]):
+             max(h.contagem_desafios(s)["maximo"] for s in todas),
+             [("Desafios", AMARELO)])]):
         x = MARGEM + lado * (meia + VAO)
         img = _painel(img, (x, y, x + meia, y + altura_painel))
         d = ImageDraw.Draw(img)
@@ -523,7 +524,8 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         coluna, linha = i // 4, i % 4
         x = MARGEM + 24 + coluna * (meia + VAO)
         _barra_horizontal(d, x, y + 56 + linha * 30, meia - 48,
-                          rotulo, desafios["por_desafio"][chave], n, AMARELO,
+                          rotulo, desafios["por_desafio"][chave],
+                          desafios["maximo_por_desafio"][chave], AMARELO,
                           largura_rotulo=150)
     y += altura_painel + VAO
 

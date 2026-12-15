@@ -33,6 +33,10 @@ ACESSORIOS = [("diadema", "Diadema"), ("mascara", "Máscara"),
               ("asas", "Asas"), ("facas", "Facas"), ("escudos", "Escudo")]
 DESAFIOS = list(DUNGEONS)          # os 7 desafios semanais do card
 
+# desafios que contam no maximo N por conta na semana (pode ser feito com
+# qualquer personagem, mas so N contam)
+LIMITE_DESAFIOS = {"terradojulgamento": 3}
+
 _CHAVES_PECAS = {c for c, _ in EQUIPAMENTOS + ACESSORIOS}
 _CHAVES_DESAFIOS = {c for c, _ in DESAFIOS}
 
@@ -138,13 +142,19 @@ def contagem_pecas(semana):
 
 
 def contagem_desafios(semana):
-    """Desafios semanais feitos (total e por desafio)."""
+    """Desafios semanais feitos (total e por desafio). Os de
+    LIMITE_DESAFIOS contam no maximo o limite (feitos e maximo)."""
     personagens = semana["personagens"].values()
-    por_desafio = {chave: sum(chave in p["desafios"] for p in personagens)
+    n = len(semana["personagens"])
+    maximo_por_desafio = {chave: min(n, LIMITE_DESAFIOS.get(chave, n))
+                          for chave, _ in DESAFIOS}
+    por_desafio = {chave: min(sum(chave in p["desafios"] for p in personagens),
+                              maximo_por_desafio[chave])
                    for chave, _ in DESAFIOS}
     return {"total": sum(por_desafio.values()),
-            "maximo": len(semana["personagens"]) * len(DESAFIOS),
-            "por_desafio": por_desafio}
+            "maximo": sum(maximo_por_desafio.values()),
+            "por_desafio": por_desafio,
+            "maximo_por_desafio": maximo_por_desafio}
 
 
 def variacao(atual, anterior):
