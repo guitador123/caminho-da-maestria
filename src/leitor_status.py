@@ -438,6 +438,22 @@ def glifos_da_fonte(rgb, fonte):
     for x0, x1 in blocos:
         bw = x1 - x0 + 1
         partes = max(1, _arredondar(bw / (0.78 * alt_digito)))
+        if partes == 1 and bw > alt_digito:
+            # um "1" e estreito: "71" grudado pelo traco de cima fica com
+            # menos de 2 larguras de digito. Corta no vale bem fundo do meio,
+            # se o que liga os dois esta so no alto (o traco do 7; num 9 ou
+            # num 0 o vale fica no meio da altura)
+            somas = m[:, x0:x1 + 1].sum(axis=0)
+            meio = range(3, bw - 3)
+            if len(meio):
+                vale = min(meio, key=lambda i: int(somas[i]))
+                ys = np.nonzero(m[:, x0:x1 + 1].any(axis=1))[0]
+                yv = np.nonzero(m[:, x0 + vale])[0]
+                no_alto = len(yv) and yv.max() < ys[0] + 0.35 * (ys[-1] - ys[0] + 1)
+                if no_alto and somas[vale] <= 0.25 * somas.max():
+                    separados.append((x0, x0 + vale - 1))
+                    separados.append((x0 + vale + 1, x1))
+                    continue
         comeco = x0
         for k in range(1, partes):
             alvo = _arredondar(x0 + bw * k / partes)
