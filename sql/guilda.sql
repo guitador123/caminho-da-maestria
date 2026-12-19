@@ -1,3 +1,6 @@
+-- ATENCAO (19/12): sql/separacao_guilda.sql refez as funcoes deste arquivo
+-- para mostrar so a guilda de cada um. Se rodar este de novo, rode aquele em
+-- seguida, senao todas as guildas voltam a se ver.
 -- ===========================================================================
 -- Item 12 (27/11): o HUB da guilda
 --

@@ -60,6 +60,13 @@ class PaginasMixin:
             self._pagina(chave).mostrar()
         self.pagina_atual = chave
 
+    def guilda_mudou(self):
+        """Entrou em outra guilda: recarrega a Guilda/o Ranking abertos."""
+        for chave in ("guilda", "ranking"):
+            pagina = getattr(self, "_paginas", {}).get(chave)
+            if pagina is not None and pagina.visivel():
+                pagina.carregar()
+
     def ver_conta(self, perfil):
         """A conta de outra pessoa, SO PARA VER (clique no HUB da Guilda).
         Abre na hora e carrega a conta em segundo plano."""

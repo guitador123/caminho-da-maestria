@@ -2,7 +2,7 @@
 """
 A guilda (item 12): regras puras do HUB e da conta de outra pessoa.
 
-  - todas as contas do app aparecem (sem opcao de ficar de fora);
+  - so aparecem as contas da SUA guilda (o banco filtra, item 34);
   - ordem: Level Chaser (maior primeiro); empate: Ataque Total medio;
   - o top 3 ganha selo de ouro, prata e bronze;
   - a conta de outra pessoa vira as mesmas abas do app (so para ver).
@@ -38,6 +38,16 @@ def ordenar(perfis):
 def medalha(posicao):
     """1 -> 'ouro', 2 -> 'prata', 3 -> 'bronze'; dali para baixo, None."""
     return MEDALHAS.get(posicao)
+
+
+def resumo_da_guilda(nome, quantos, um, varios):
+    """O comeco do subtitulo da Guilda e do Ranking. `nome`: "" = sem
+    guilda; None = nao deu para saber."""
+    if nome == "":
+        return ("Você ainda não está em uma guilda  ·  entre com o código "
+                "em Minha conta")
+    contagem = f"{quantos} {um if quantos == 1 else varios}"
+    return f"{nome}  ·  {contagem}" if nome else contagem
 
 
 def nome_do_perfil(perfil):

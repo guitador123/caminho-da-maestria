@@ -898,11 +898,29 @@ def marcar_resumo_visto(supabase: Client, user_id: str, data) -> bool:
 # (as tabelas continuam fechadas: cada um ve e grava so o seu)
 # ---------------------------------------------------------------------------
 def perfis_da_guilda(supabase: Client):
-    """Todas as contas do app, em ordem de Level Chaser (desempate: Ataque
+    """As contas da SUA guilda (sql/separacao_guilda.sql), em ordem de Level Chaser (desempate: Ataque
     Total medio). [{user_id, nick, avatar, nivel_chaser, colecao_cartas,
     ataque_medio, personagens}, ...]"""
     resp = supabase.rpc("perfis_da_guilda", {}).execute()
     return list(getattr(resp, "data", None) or [])
+
+
+def minha_guilda(supabase: Client):
+    """O nome da guilda da conta; "" = sem guilda; None = nao deu para
+    saber (sem internet ou sql/separacao_guilda.sql nao rodado)."""
+    try:
+        resp = supabase.rpc("minha_guilda", {}).execute()
+        return str(getattr(resp, "data", None) or "")
+    except Exception:
+        falha("ler a guilda da conta")
+        return None
+
+
+def entrar_na_guilda(supabase: Client, codigo: str) -> str:
+    """Entra na guilda do codigo de convite. Devolve o nome dela, ou "" se
+    o codigo nao existe. Levanta erro sem internet/sem a funcao."""
+    resp = supabase.rpc("entrar_na_guilda", {"p_codigo": codigo}).execute()
+    return str(getattr(resp, "data", None) or "")
 
 
 def conta_da_guilda(supabase: Client, user_id: str) -> dict:
@@ -936,7 +954,7 @@ def conta_da_guilda(supabase: Client, user_id: str) -> dict:
 
 def ranking_da_guilda(supabase: Client) -> dict:
     """A guia Ranking (item 19, sql/ranking.sql): {"contas": [...],
-    "personagens": [...]} de TODAS as contas (so leitura)."""
+    "personagens": [...]} das contas da SUA guilda (so leitura)."""
     resp = supabase.rpc("ranking_da_guilda", {}).execute()
     dados = getattr(resp, "data", None) or {}
     return {"contas": list(dados.get("contas") or []),

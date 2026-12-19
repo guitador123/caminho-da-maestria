@@ -5,6 +5,7 @@ Janela "MINHA CONTA" (o perfil).
 Permite:
   - trocar a **foto** (qualquer imagem do computador) e grava no Supabase;
   - alterar o **Nick**;
+  - ver a **guilda** e entrar em uma com o codigo de convite;
   - **trocar o e-mail**;
   - **trocar a senha**;
   - **sair (logout)**.
@@ -156,6 +157,28 @@ class JanelaPerfil(ctk.CTkToplevel):
                       hover_color="#16a34a", text_color="#08130d",
                       font=ctk.CTkFont(size=13, weight="bold"),
                       command=self._salvar_nick).pack(side="left", padx=(8, 0))
+
+        # --- guilda (item 34) ---------------------------------------------
+        self._secao(rolagem, "GUILDA")
+        self.guilda_var = tk.StringVar(value="Conferindo…")
+        ctk.CTkLabel(rolagem, textvariable=self.guilda_var, justify="left",
+                     wraplength=520, font=ctk.CTkFont(size=13),
+                     text_color=CORES["texto"]).pack(anchor="w", padx=4)
+        linha_guilda = ctk.CTkFrame(rolagem, fg_color="transparent")
+        linha_guilda.pack(fill="x", padx=4, pady=(6, 0))
+        self.entrada_guilda = ctk.CTkEntry(
+            linha_guilda, height=38, corner_radius=8, fg_color=CORES["painel"],
+            border_color=CORES["painel_borda"], text_color=CORES["texto"],
+            font=ctk.CTkFont(size=14),
+            placeholder_text="Código de convite da guilda")
+        self.entrada_guilda.pack(side="left", fill="x", expand=True)
+        self.botao_guilda = ctk.CTkButton(
+            linha_guilda, text="Entrar", width=100, height=38,
+            corner_radius=8, fg_color="#2a2440", hover_color="#372f52",
+            text_color=CORES["texto"], font=ctk.CTkFont(size=13),
+            command=self._entrar_na_guilda)
+        self.botao_guilda.pack(side="left", padx=(8, 0))
+        self.after(120, self._mostrar_guilda)
 
         # --- e-mail -------------------------------------------------------
         self._secao(rolagem, "E-MAIL")
@@ -406,6 +429,58 @@ class JanelaPerfil(ctk.CTkToplevel):
         else:
             self.status_var.set("Nick alterado (so nesta sessao: a coluna "
                                 "nick do banco ainda nao existe).")
+
+    # ------------------------------------------------------- guilda (34) --
+    def _mostrar_guilda(self):
+        """Le do banco (em segundo plano) a guilda da conta."""
+        if (not getattr(self.app, "usar_supabase", False)
+                or getattr(self.app, "offline", False)):
+            self.guilda_var.set("Precisa de internet para ver a guilda.")
+            self.botao_guilda.configure(state="disabled")
+            return
+
+        def ao_terminar(ok, nome):
+            if self.winfo_exists():
+                self._texto_da_guilda(nome if ok else None)
+        self.app._em_segundo_plano(
+            lambda: db.minha_guilda(self.app.supabase), ao_terminar)
+
+    def _texto_da_guilda(self, nome):
+        if nome is None:
+            self.guilda_var.set("Não deu para ver a guilda agora.")
+        elif nome:
+            self.guilda_var.set(f"✓ {nome}. Só os membros dela veem a sua "
+                                "conta e aparecem no seu ranking.")
+        else:
+            self.guilda_var.set("Você ainda não está em uma guilda. Peça o "
+                                "código de convite ao líder.")
+
+    def _entrar_na_guilda(self):
+        codigo = (self.entrada_guilda.get() or "").strip()
+        if not codigo:
+            self.erro_var.set("Digite o código de convite da guilda.")
+            return
+        self.botao_guilda.configure(state="disabled")
+
+        def ao_terminar(ok, nome):
+            if ok and nome:
+                self.app.guilda_mudou()
+            if not self.winfo_exists():
+                return
+            self.botao_guilda.configure(state="normal")
+            if not ok:
+                self.erro_var.set("Não deu para entrar na guilda agora. "
+                                  "Tente de novo.")
+            elif not nome:
+                self.erro_var.set("Código de guilda não encontrado.")
+            else:
+                self.erro_var.set("")
+                self.entrada_guilda.delete(0, "end")
+                self._texto_da_guilda(nome)
+                self.status_var.set(f"Você entrou na guilda {nome}.")
+        self.app._em_segundo_plano(
+            lambda: db.entrar_na_guilda(self.app.supabase, codigo),
+            ao_terminar)
 
     def _trocar_email(self):
         email = (self.email_var.get() or "").strip()

@@ -438,7 +438,7 @@ class _PerfilMixin:
 
 
 class PaginaGuilda(_PerfilMixin, PaginaBase):
-    """O HUB da guilda: o perfil de todas as contas do app, em ordem de
+    """O HUB da guilda: o perfil das contas da sua guilda, em ordem de
     Level Chaser (empate: Ataque Total medio). Clicar abre a conta da
     pessoa so para ver (a sua volta para a Maestria)."""
 
@@ -448,6 +448,7 @@ class PaginaGuilda(_PerfilMixin, PaginaBase):
     def __init__(self, app):
         super().__init__(app)
         self.perfis = None        # None = ainda carregando
+        self.guilda = None        # o nome; "" = sem guilda
         self.erro = ""
 
     def mostrar(self):
@@ -461,12 +462,13 @@ class PaginaGuilda(_PerfilMixin, PaginaBase):
             self.perfis, self.erro = [], "O HUB da guilda precisa de internet."
             self.redesenhar(forcar=True)
             return
-        from supabase_db import perfis_da_guilda
+        from supabase_db import minha_guilda, perfis_da_guilda
         import guilda
 
         def ao_terminar(ok, resultado):
             if ok:
-                self.perfis, self.erro = guilda.ordenar(resultado), ""
+                perfis, self.guilda = resultado
+                self.perfis, self.erro = guilda.ordenar(perfis), ""
             else:
                 self.perfis = self.perfis or []
                 self.erro = ("Não deu para carregar a guilda agora "
@@ -474,7 +476,8 @@ class PaginaGuilda(_PerfilMixin, PaginaBase):
             if self.visivel():
                 self.redesenhar(forcar=True)
 
-        app._em_segundo_plano(lambda: perfis_da_guilda(app.supabase),
+        app._em_segundo_plano(lambda: (perfis_da_guilda(app.supabase),
+                                       minha_guilda(app.supabase)),
                               ao_terminar)
 
     def desenhar_conteudo(self, lay, largura, altura):
@@ -495,8 +498,11 @@ class PaginaGuilda(_PerfilMixin, PaginaBase):
         elif self.erro:
             subtitulo = self.erro
         else:
-            subtitulo = (f"{len(self.perfis)} jogadores  ·  em ordem de Level "
-                         "Chaser  ·  clique num perfil para ver a conta")
+            subtitulo = guilda.resumo_da_guilda(
+                self.guilda, len(self.perfis), "jogador", "jogadores")
+            if self.guilda != "":
+                subtitulo += ("  ·  em ordem de Level Chaser  ·  clique num "
+                              "perfil para ver a conta")
         self._texto(x0, y + lay.f(40), subtitulo, lay.f(13),
                     "#fb7185" if self.erro else tv.CORES["suave"])
         y += lay.f(78)
@@ -753,14 +759,15 @@ def _barra(largura, altura, fracao, cor):
 
 
 class PaginaRanking(PaginaBase):
-    """A guia Ranking: o podio (5 categorias, com a lista de TODAS as
-    contas embaixo) e o placar de cada um dos 25 personagens."""
+    """A guia Ranking: o podio (5 categorias, com a lista das contas da
+    guilda embaixo) e o placar de cada um dos 25 personagens."""
 
     CHAVE = "ranking"
 
     def __init__(self, app):
         super().__init__(app)
         self.dados = None          # None = carregando
+        self.guilda = None         # o nome; "" = sem guilda
         self.erro = ""
         self.categoria = "fortes"
         self.personagem = None
@@ -779,11 +786,11 @@ class PaginaRanking(PaginaBase):
                 "O ranking precisa de internet."
             self.redesenhar(forcar=True)
             return
-        from supabase_db import ranking_da_guilda
+        from supabase_db import minha_guilda, ranking_da_guilda
 
         def ao_terminar(ok, resultado):
             if ok:
-                self.dados, self.erro = resultado, ""
+                (self.dados, self.guilda), self.erro = resultado, ""
             else:
                 self.dados = self.dados or {"contas": [], "personagens": []}
                 self.erro = ("Não deu para carregar o ranking agora "
@@ -791,7 +798,8 @@ class PaginaRanking(PaginaBase):
             if self.visivel():
                 self.redesenhar(forcar=True)
 
-        app._em_segundo_plano(lambda: ranking_da_guilda(app.supabase),
+        app._em_segundo_plano(lambda: (ranking_da_guilda(app.supabase),
+                                       minha_guilda(app.supabase)),
                               ao_terminar)
 
     def _contas(self):
@@ -813,8 +821,11 @@ class PaginaRanking(PaginaBase):
         elif self.erro:
             sub = self.erro
         else:
-            sub = (f"{len(self.dados['contas'])} contas  ·  todas do app  ·  "
-                   "dungeons da semana atual")
+            import guilda
+            sub = guilda.resumo_da_guilda(
+                self.guilda, len(self.dados["contas"]), "conta", "contas")
+            if self.guilda != "":
+                sub += "  ·  dungeons da semana atual"
         self._texto(x0, y + lay.f(40), sub, lay.f(13),
                     "#fb7185" if self.erro else tv.CORES["suave"])
         y += lay.f(80)
@@ -838,7 +849,7 @@ class PaginaRanking(PaginaBase):
         # --- personagens ----------------------------------------------
         self._secao(x0, y, "PERSONAGENS", lay)
         self._texto(x0 + lay.f(150), y + lay.f(2),
-                    "o mais forte de cada um, entre todas as contas",
+                    "o mais forte de cada um na guilda",
                     lay.f(12), tv.CORES["suave"])
         y += lay.f(32)
         if self.personagem is None:
