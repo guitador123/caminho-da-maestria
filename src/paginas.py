@@ -608,19 +608,30 @@ class PaginaConta(_PerfilMixin, PaginaBase):
         x0 = max(20, (largura - total) / 2)
         pasta = os.path.join(caminhos.assets_dir(), "assets", "personagens")
         altura_linha = 0
+        # "Comparar com o meu" em cima do card, so onde os dois tem
+        # informacao; a faixa existe se ao menos um card tem o botao
+        comparaveis = {n for n in nomes if self.app.pode_comparar(n, self.abas)}
+        faixa_botao = lay.f(36) + lay.f(10) if comparaveis else 0
         for indice, nome_p in enumerate(nomes):
             coluna = indice % colunas
             if coluna == 0 and indice:
                 y += altura_linha + gap
                 altura_linha = 0
             card = CardPersonagem(
-                self, x0 + coluna * (largura_card + gap), y,
+                self, x0 + coluna * (largura_card + gap), y + faixa_botao,
                 self.app._dados_personagem(nome_p, self.abas),
                 ao_abrir=None, pasta_retratos=pasta, escala=escala,
                 ao_missao=None, ao_cartas=None,
                 ao_vista=lambda _nome: self.barra.fixar())
             self._cards.append(card)
-            altura_linha = max(altura_linha, card.altura)
+            if nome_p in comparaveis:
+                rotulo = "Comparar com o meu"
+                largura_b = self._largura_texto(rotulo, lay) + 2 * lay.f(18)
+                self._botao(f"comparar_{indice}",
+                            card.x0 + (largura_card - largura_b) / 2,
+                            y, rotulo,
+                            lambda n=nome_p: self.app.comparar_personagem(n), lay)
+            altura_linha = max(altura_linha, card.altura + faixa_botao)
         return y + altura_linha + lay.f(40)
 
     @staticmethod

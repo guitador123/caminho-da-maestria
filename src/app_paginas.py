@@ -14,6 +14,7 @@ import tkinter as tk
 
 from paginas import (BarraAbas, PaginaConta, PaginaEvolucao, PaginaGuilda,
                      PaginaRanking)
+from pagina_comparar import PaginaComparar
 from registro import falha
 
 
@@ -47,7 +48,8 @@ class PaginasMixin:
         pagina = self._paginas.get(chave)
         if pagina is None:
             classe = {"guilda": PaginaGuilda, "evolucao": PaginaEvolucao,
-                      "conta": PaginaConta, "ranking": PaginaRanking}[chave]
+                      "conta": PaginaConta, "ranking": PaginaRanking,
+                      "comparar": PaginaComparar}[chave]
             pagina = classe(self)
             self._paginas[chave] = pagina
         return pagina
@@ -88,6 +90,33 @@ class PaginasMixin:
 
         self._em_segundo_plano(lambda: conta_da_guilda(self.supabase, uid),
                                ao_terminar)
+
+    # ------------------------------------------------- comparar (item 31)
+    def pode_comparar(self, nome, abas):
+        """O meu `nome` x o da conta aberta: os dois tem informacao?"""
+        import comparacao
+        return comparacao.pode_comparar(self._dados_personagem(nome),
+                                        self._dados_personagem(nome, abas))
+
+    def comparar_personagem(self, nome):
+        """O `nome` da conta aberta na Guilda x o seu (so para ver)."""
+        conta = self._paginas.get("conta")
+        if conta is None or not conta.abas or not self.pode_comparar(nome, conta.abas):
+            return
+        self._rolagem_da_conta = conta.yview()[0]
+        eu = {"nick": self.perfil_nick, "avatar": self.perfil_personagem,
+              "nivel_chaser": self.nivel_chaser}
+        self._pagina("comparar").definir(
+            nome, eu, conta.perfil, self._dados_personagem(nome),
+            self._dados_personagem(nome, conta.abas))
+        self._mostrar_pagina("comparar")
+
+    def voltar_para_conta(self):
+        """Da comparacao para a conta da pessoa, no mesmo lugar da rolagem."""
+        self._mostrar_pagina("conta")
+        conta = self._paginas["conta"]
+        conta.yview_moveto(getattr(self, "_rolagem_da_conta", 0.0))
+        conta._fixar()
 
     def ir_para(self, chave):
         """Clique numa guia (ou Esc, que volta para a Maestria)."""
