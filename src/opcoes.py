@@ -154,11 +154,8 @@ OPCOES = {
     "Geral": {
         "torredasilusoes": ["1 / 30", "2 / 30", "3 / 30", "4 / 30", "5 / 30", "6 / 30", "7 /30", "8 / 30", "9 /30", "10 / 30", "11 / 30", "12 / 30", "13 / 30", "14 /30", "15 / 30", "16 / 30", "17 / 30", "18 / 30", "19 / 30", "20 / 30", "21 / 30", "22 / 30", "23 / 30", "24 / 30", "25 / 30", "26 / 30", "27 /30", "28 / 30", "29 / 30", "30 / 30"],
         "libertacao": ["FALSO", "VERDADEIRO", "INEXISTENTE"],
-        # A tela de EDICAO usa as listas do usuario (14/11), que ficam em
-        # janela_personagem.OPCOES_DESPERTAR_* / OPCOES_LIBERTACAO_*:
-        #   Despertar Núcleos -> 0/13 ... 13/13 (sem o "1/9 ... 9/9" que a
-        #   planilha tinha); Despertar Épicos+ -> 0/9 ... 9/9; Libertação
-        #   Núcleos -> 0/9 ... 9/9 e Épicos+ -> 0/4 ... 4/4.
+        # (listas da planilha antiga; o Despertar e a Libertação agora so
+        # se editam pela pagina da arvore, que grava esses contadores)
         "nucleo": ["0 / 13", "1 / 13", "2 / 13", "3 / 13", "4 / 13", "5 / 13", "6 / 13", "7 / 13", "8 / 13", "9 / 13", "10 / 13", "11 / 13", "12 / 13", "13 / 13", "1 / 9", "2 / 9", "3 / 9", "4 / 9", "5 / 9", "6 / 9", "7 / 9", "8 / 9", "9 / 9"],
         "nucleosepicos": ["0 / 13", "1 / 13", "2 / 13", "3 / 13", "4 / 13", "5 / 13", "6 / 13", "7 / 13", "8 / 13", "9 / 13", "10 / 13", "11 / 13", "12 / 13", "13 / 13"],
     },

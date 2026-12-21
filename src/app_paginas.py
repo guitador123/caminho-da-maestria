@@ -15,7 +15,24 @@ import tkinter as tk
 from paginas import (BarraAbas, PaginaConta, PaginaEvolucao, PaginaGuilda,
                      PaginaRanking)
 from pagina_comparar import PaginaComparar
+from pagina_arvore import PaginaArvore
 from registro import falha
+
+
+# a coluna da arvore criada no dataframe quando ainda nao veio do banco
+ROTULO_ARVORE = "Árvore do Despertar"
+
+
+def _mesmo_valor(atual, novo):
+    """O que ja esta na tabela e o novo valor sao o mesmo? (9, 9.0 e "9"
+    sao iguais; NaN e vazio)"""
+    from arvore_despertar import texto_limpo
+    if isinstance(novo, int):
+        try:
+            return float(atual) == novo
+        except (TypeError, ValueError):
+            return False
+    return texto_limpo(atual) == str(novo)
 
 
 class PaginasMixin:
@@ -49,7 +66,8 @@ class PaginasMixin:
         if pagina is None:
             classe = {"guilda": PaginaGuilda, "evolucao": PaginaEvolucao,
                       "conta": PaginaConta, "ranking": PaginaRanking,
-                      "comparar": PaginaComparar}[chave]
+                      "comparar": PaginaComparar,
+                      "arvore": PaginaArvore}[chave]
             pagina = classe(self)
             self._paginas[chave] = pagina
         return pagina
@@ -117,6 +135,81 @@ class PaginasMixin:
         conta = self._paginas["conta"]
         conta.yview_moveto(getattr(self, "_rolagem_da_conta", 0.0))
         conta._fixar()
+
+    # ---------------------------------------- arvore do Despertar (fase 1)
+    def abrir_arvore(self, nome, abas=None, somente_ver=False):
+        """A pagina da arvore do Despertar e da Libertacao de `nome`.
+        `abas`: as da conta aberta na Guilda (com `somente_ver`)."""
+        try:
+            conta = self._paginas.get("conta")
+            if somente_ver and conta is not None and conta.visivel():
+                self._rolagem_da_conta = conta.yview()[0]
+            pagina = self._pagina("arvore")
+            pagina.definir(nome, self._dados_personagem(nome, abas), somente_ver,
+                           abas=abas)
+            self._mostrar_pagina("arvore")
+            return pagina
+        except Exception as erro:
+            falha("[Arvore] abrir a pagina", erro)
+            self.status(f"Erro ao abrir a árvore de {nome}: {erro}")
+            return None
+
+    def gravar_arvore(self, nome, nucleos, estado=None):
+        """Grava a arvore (e os 4 contadores antigos, e o Estado se vier) na
+        aba Geral. Marca modificado e redesenha o card; True se mudou.
+        `nucleos=None` grava so o Estado. Nao salva no Supabase (quem chama
+        decide quando)."""
+        import arvore_despertar as arvore
+        from config_app import ABA_GERAL
+        from dados_app import _coluna_no_df
+        df = self.dfs.get(ABA_GERAL)
+        if df is None or df.empty or "Nome" not in df.columns:
+            return False
+        mascara = df["Nome"].astype(str) == str(nome)
+        if not mascara.any():
+            return False
+        valores = {}
+        if estado is None:
+            coluna_estado = _coluna_no_df(df, "libertacao")
+            atual = df.loc[mascara, coluna_estado].iloc[0] if coluna_estado else ""
+            estado_contas = arvore.texto_limpo(atual).upper() or "FALSO"
+        else:
+            estado_contas = valores["libertacao"] = str(estado)
+        if nucleos is not None:
+            # nucleos=None: so o Estado (arvore ainda nao anotada)
+            valores.update({arvore.COLUNA_ARVORE: arvore.juntar(nucleos),
+                            **arvore.contadores(nucleos, estado_contas)})
+        mudou = False
+        for chave, valor in valores.items():
+            coluna = _coluna_no_df(df, chave)
+            if coluna is None:
+                if chave != arvore.COLUNA_ARVORE:
+                    continue
+                # a coluna ainda nao veio do banco: cria vazia (opcional)
+                coluna = ROTULO_ARVORE
+                df[coluna] = ""
+            if _mesmo_valor(df.loc[mascara, coluna].iloc[0], valor):
+                continue
+            if isinstance(valor, str) and df[coluna].dtype != object:
+                df[coluna] = df[coluna].astype(object)
+            df.loc[mascara, coluna] = valor
+            mudou = True
+        if mudou:
+            self._marcar_modificado()
+            try:
+                self._atualizar_card(nome)
+                # os contadores do Caminho da Maestria (Despertar/Libertacao
+                # completos) tambem mudam na hora
+                atualizar = getattr(self, "_atualizar_cards", None)
+                if atualizar is not None:
+                    atualizar()
+            except Exception as erro:
+                falha("[Arvore] redesenhar o card", erro)
+            pagina = self._paginas.get("arvore")
+            if pagina is not None and pagina.nome == str(nome) \
+                    and not pagina.somente_ver:
+                pagina.recarregar()
+        return mudou
 
     def ir_para(self, chave):
         """Clique numa guia (ou Esc, que volta para a Maestria)."""

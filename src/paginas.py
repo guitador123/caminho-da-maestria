@@ -622,6 +622,9 @@ class PaginaConta(_PerfilMixin, PaginaBase):
                 self.app._dados_personagem(nome_p, self.abas),
                 ao_abrir=None, pasta_retratos=pasta, escala=escala,
                 ao_missao=None, ao_cartas=None,
+                # a arvore do Despertar abre so para ver
+                ao_despertar=lambda n: self.app.abrir_arvore(
+                    n, self.abas, somente_ver=True),
                 ao_vista=lambda _nome: self.barra.fixar())
             self._cards.append(card)
             if nome_p in comparaveis:

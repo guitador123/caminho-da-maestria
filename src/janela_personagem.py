@@ -7,8 +7,8 @@ Aberta pelo botao `->` do card. Todos os campos do mockup sao editaveis aqui:
   - Identidade:  Titulo/Origem (dropdown), Poder
   - Progresso:   Torre das Ilusoes (0-30), Void Unificado, Void Apocalipse,
                   Núcleos Dimensionais, Fragmento do Vazio Disperso
-  - Despertar:   Núcleos (dropdown), Epicos+ (dropdown)
-  - Liberacao:   Núcleos (0-9), Epicos+ (0-4), estado (dropdown)
+  - Despertar e Libertacao: so o botao "Abrir a arvore do Despertar" (a
+    edicao e na pagina da arvore; esta janela nao grava essas colunas)
   - Equipamentos Void (12 checkboxes)
   - Acessorios (4 dropdowns) + Titulo/Origem
   - Dungeons semanais (7 checkboxes)
@@ -121,12 +121,6 @@ DUNGEONS = [
     ("terradojulgamento", "Terra do Julgamento"),
 ]
 
-# Opcoes dos dropdowns (regra do usuario, 14/11)
-OPCOES_DESPERTAR_NUCLEOS = [f"{i} / 13" for i in range(14)]
-OPCOES_DESPERTAR_EPICOS = [f"{i} / 9" for i in range(10)]
-OPCOES_LIBERTACAO_NUCLEOS = [f"{i} / 9" for i in range(10)]
-OPCOES_LIBERTACAO_EPICOS = [f"{i} / 4" for i in range(5)]
-
 CORES = {
     "fundo": "#141221",
     "painel": "#1e1a30",
@@ -146,21 +140,6 @@ def _num(valor, padrao=0):
     if not partes:
         return padrao
     return _num_dados(partes[0], padrao)
-
-
-def _fracao_texto(valor, maximo):
-    """'13/13' ou 13 -> '13 / 13' (formato dos dropdowns).
-
-    Vazio continua vazio (nao inventa '0 / 13' para quem nao tem nada).
-    """
-    texto = str(valor if valor is not None else "").strip()
-    if not texto:
-        return ""
-    try:
-        numero = int(float(texto.split("/")[0]))
-    except (TypeError, ValueError):
-        return ""
-    return f"{numero} / {maximo}"
 
 
 def _verdadeiro(valor) -> bool:
@@ -299,25 +278,18 @@ class JanelaPersonagem(ctk.CTkToplevel):
             else:
                 self._campo_numero(rolagem, coluna, rotulo, valor)
 
-        self._secao(rolagem, "Despertar")
-        self._campo_combo(rolagem, "Núcleo", "Núcleos (Despertar)",
-                           _fracao_texto(self._valor(self._geral, "Núcleo"), 13),
-                           valores=list(OPCOES_DESPERTAR_NUCLEOS))
-        self._campo_combo(rolagem, "Núcleos Épicos+", "Épicos+ (Despertar)",
-                           _fracao_texto(self._valor(self._geral, "Núcleos Épicos+"), 9),
-                           valores=list(OPCOES_DESPERTAR_EPICOS))
-
-        self._secao(rolagem, "Libertação")
-        # a liberacao tambem e dropdown (o banco guarda so o numero)
-        self._campo_combo(rolagem, "Libertação Núcleos", "Núcleos (Libertação)",
-                           _fracao_texto(self._valor(self._geral, "Libertação Núcleos"), 9),
-                           valores=list(OPCOES_LIBERTACAO_NUCLEOS), fracao=True)
-        self._campo_combo(rolagem, "Libertação Épicos+", "Épicos+ (Libertação)",
-                           _fracao_texto(self._valor(self._geral, "Libertação Épicos+"), 4),
-                           valores=list(OPCOES_LIBERTACAO_EPICOS), fracao=True)
-        self._campo_combo(rolagem, "Libertação", "Estado da Libertação",
-                           self._valor(self._geral, "Libertação"),
-                           valores=["FALSO", "VERDADEIRO", "INEXISTENTE"])
+        # Despertar e Libertacao: so se editam pela pagina da arvore (20/12)
+        self._secao(rolagem, "Despertar e Libertação")
+        ctk.CTkLabel(rolagem, text="Os núcleos, as cores e o Estado da "
+                     "Libertação ficam na árvore do Despertar.",
+                     font=ctk.CTkFont(size=12), text_color=CORES["suave"]
+                     ).pack(anchor="w", padx=8, pady=(0, 4))
+        ctk.CTkButton(rolagem, text="Abrir a árvore do Despertar", width=240,
+                      height=34, corner_radius=8, fg_color="#2a2440",
+                      hover_color="#372f52", text_color=CORES["texto"],
+                      font=ctk.CTkFont(size=13, weight="bold"),
+                      command=self._abrir_arvore
+                      ).pack(anchor="w", padx=14, pady=(4, 0))
 
         self._secao(rolagem, "Equipamentos Void")
         grade = ctk.CTkFrame(rolagem, fg_color="transparent")
@@ -681,6 +653,16 @@ class JanelaPersonagem(ctk.CTkToplevel):
                 self.app.status(f"{self.nome}: alteracoes aplicadas.")
         except Exception as erro:
             messagebox.showerror("Erro ao salvar", str(erro))
+
+    def _abrir_arvore(self):
+        """Fecha esta janela (como o Cancelar) e abre a pagina da arvore do
+        Despertar."""
+        nome = self.nome
+        try:
+            self.destroy()
+        except tk.TclError:
+            pass
+        self.app.abrir_arvore(nome)
 
     def _focar(self):
         try:
