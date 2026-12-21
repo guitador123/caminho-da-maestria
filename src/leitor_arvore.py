@@ -246,6 +246,14 @@ def _valor_do_principal(i):
     return int(arvore_despertar.NUCLEOS[i]["valor"].split("+")[1])
 
 
+def cor_conferida(borda, icone):
+    """A cor do apoio so vale quando a borda do losango (na arvore) e o
+    icone da linha (na lista) dizem a mesma raridade. O cursor do jogo
+    (seta roxa + mascote) parado num nucleo, ou em cima do icone, muda uma
+    das duas: sem certeza, None (quem salva fica com a cor do app)."""
+    return borda if borda is not None and borda == icone else None
+
+
 def ler_arvore(rgb):
     """A arvore da tela: {"nucleos": 22 posicoes no formato de
     arvore_despertar.ler, "libertacao_aberta": bool}, ou None quando:
@@ -258,7 +266,9 @@ def ler_arvore(rgb):
       um floco de neve. Tambem quando o valor lido de um principal nao e o
       daquele nucleo (a ordem nao casou).
     Apoio cuja linha nao deu para ler com certeza: status/valor None, com
-    a cor da borda (desbloqueado sem dados)."""
+    a cor da borda (desbloqueado sem dados). A cor so vale se a borda e o
+    icone da linha concordam (cor_conferida); senao None, e o nucleo
+    continua aberto."""
     rgb = np.asarray(rgb)
     if not e_tela_da_arvore(rgb):
         return None
@@ -275,12 +285,15 @@ def ler_arvore(rgb):
             return None
     listas = [arvore_despertar.NUCLEOS[i]["lista"] for i in abertos_a]
     lidos = leitor_lista_arvore.conferir_apoios(apoios, listas)
+    icones = leitor_lista_arvore.cores_dos_icones(rgb)
+    if len(icones) != len(abertos_a):
+        return None
     saida = [dict(n) if n is not None else None for n in nucleos]
-    for i, (status, valor) in zip(abertos_a, lidos):
+    for i, (status, valor), icone in zip(abertos_a, lidos, icones):
         if status is None or valor is None:
             status = valor = None
         saida[i] = {"apoio": True, "status": status, "valor": valor,
-                    "cor": nucleos[i].get("cor")}
+                    "cor": cor_conferida(nucleos[i].get("cor"), icone)}
     libertacao = any(n is not None
                      for n in saida[arvore_despertar.TOTAL_DESPERTAR:])
     return {"nucleos": saida, "libertacao_aberta": libertacao}

@@ -390,13 +390,39 @@ def comparar_arvore(leitura, dados):
     nucleos = juntar_com_o_app(leitura["nucleos"], atuais)
     novos = arvore.juntar(nucleos).split("|")
     antes = arvore.juntar(atuais).split("|")
-    mudam = sum(1 for a, b in zip(novos, antes) if a != b)
+    mudados = [i for i, (a, b) in enumerate(zip(novos, antes)) if a != b]
+    mudam = len(mudados)
     libertacao = bool(leitura["libertacao_aberta"]) and \
         arvore.estado(dados.get("libertacao")) != "VERDADEIRO"
     if not mudam and not libertacao:
         return None
     return {"nucleos": nucleos, "mudam": mudam, "libertacao": libertacao,
-            "libertacao_aberta": bool(leitura["libertacao_aberta"])}
+            "libertacao_aberta": bool(leitura["libertacao_aberta"]),
+            "exemplos": [texto_da_mudanca(i, nucleos[i])
+                         for i in mudados[:EXEMPLOS_DA_ARVORE]]}
+
+
+EXEMPLOS_DA_ARVORE = 3          # quantos nucleos que mudam o bloco mostra
+_LARGURA_EXEMPLO = 46           # caracteres (fonte 8 no painel de 270 px)
+
+
+def texto_da_mudanca(indice, pos):
+    """'2º apoio · HAB: Dano Crítico 26,83%' (o que fica no nucleo depois
+    de salvar), para conferir a leitura antes do Salvar."""
+    import pagina_arvore as pa
+    n = pa.arvore.NUCLEOS[indice]
+    onde = (pa._posicao_do_apoio(indice) if n["tipo"] == "apoio"
+            else pa.rotulo_curto(indice))
+    if pos is None:
+        novo = "bloqueado"
+    elif pos.get("apoio") and pos.get("status") and pos.get("valor") is not None:
+        novo = pa.texto_do_valor(indice, pos)
+    else:
+        novo = "desbloqueado"
+    texto = f"{onde}: {novo}"
+    if len(texto) > _LARGURA_EXEMPLO:
+        texto = texto[:_LARGURA_EXEMPLO - 1] + "…"
+    return texto
 
 
 def aplicar_arvore_no_app(app, nome, nucleos, libertacao_aberta):
@@ -923,13 +949,18 @@ class Sobreposicao(tk.Toplevel):
         if o["libertacao"]:
             linhas.append("Libertação: feita")
         altura = 34 + len(linhas) * 18 + 40
-        c.create_rectangle(6, y, LARGURA - 6, y + altura, fill="#1c1636",
-                           outline=CORES["roxo"])
+        caixa = c.create_rectangle(6, y, LARGURA - 6, y + altura, fill="#1c1636",
+                                   outline=CORES["roxo"])
         self._texto(14, y + 8, f"DESPERTAR NA TELA → {self.nome}", 9, CORES["roxo"], "bold")
         yy = y + 30
         for linha in linhas:
             self._texto(14, yy, linha, 9, CORES["texto"], "bold")
             yy += 18
+        for exemplo in o.get("exemplos", []):
+            self._texto(14, yy, exemplo, 8, CORES["suave"])
+            yy += 15
+        altura += 15 * len(o.get("exemplos", []))
+        c.coords(caixa, 6, y, LARGURA - 6, y + altura)
         self._botao(14, yy + 6, "Salvar", self.salvar_arvore, "salvar_arvore", 110)
         c.itemconfigure(c.find_withtag("salvar_arvore")[0], fill="#1f7a4d")
         self._botao(132, yy + 6, "Ignorar", self.ignorar_arvore, "ignorar_arvore", 90)
@@ -1155,8 +1186,11 @@ class Sobreposicao(tk.Toplevel):
             self.geometry(f"{LARGURA}x{getattr(self, '_altura', 100)}+{x}+{y}")
 
     def _acompanhar(self):
-        """A cada 0,4 s: acha o jogo, mostra/esconde e segue a janela dele.
-        So le posicao e titulo de janelas (nada de print)."""
+        """A cada 0,4 s: acha o jogo, mostra/esconde e segue a janela dele
+        (posicao e titulo das janelas). Com a leitura na tela ligada (Minha
+        conta), tira tambem prints so da janela do jogo, em memoria (nada e
+        gravado em disco): a area do Status, o icone, os numeros da conta e
+        a janela inteira para a arvore do Despertar."""
         try:
             self._ciclo += 1
             # procura o jogo a cada 2 s enquanto nao acha (ou se ele fechou)

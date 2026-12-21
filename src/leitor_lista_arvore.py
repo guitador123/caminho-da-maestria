@@ -65,6 +65,12 @@ def linhas_da_lista(rgb):
     lista de arrays (ALTURA x largura, a partir de X_TEXTO). Sem a lista na
     tela (ou fora do formato esperado): ([], [])."""
     t = tinta(rgb)
+    ks_p, ks_a = _linhas_da_grade(t)
+    return [faixa(t, k) for k in ks_p], [faixa(t, k) for k in ks_a]
+
+
+def _linhas_da_grade(t):
+    """Os indices k (na grade) das linhas de principal e das de apoio."""
     if t.shape[0] < 1080 or t.shape[1] < X_FIM:
         return [], []
     cheias = []
@@ -81,16 +87,97 @@ def linhas_da_lista(rgb):
         return [], []
     principais, k = [], 1
     while k < TOTAL_LINHAS and cheias[k]:
-        principais.append(faixa(t, k))
+        principais.append(k)
         k += 1
     apoios = []
     k += 1                  # a linha vazia
     if k < TOTAL_LINHAS and cheias[k] and cabecalho(k):
         k += 1
         while k < TOTAL_LINHAS and cheias[k]:
-            apoios.append(faixa(t, k))
+            apoios.append(k)
             k += 1
     return principais, apoios
+
+
+# --------------------------------------------- cor do icone das linhas --
+# Cada linha de apoio comeca com um losango pequeno da cor do nucleo
+# (claro, quase pastel). Ele confere a cor lida na borda do losango da
+# arvore: o cursor do jogo (seta roxa + mascote) parado em cima de um
+# nucleo muda a cor da borda, mas nao a do icone (e vice-versa).
+# Medido nos 7 prints (e neles reduzidos a 1366x768): mediana dos pixels
+# claros (canal maximo >= 120) no losango de raio 5 em volta de
+# (1481, topo + 5):
+#   comum     s 0,04..0,11  v 0,65..0,73
+#   raro      h 228..232    s 0,19..0,22
+#   epico     h 39..54      s 0,23..0,34
+#   lendario  h 255..267    s 0,20..0,25
+#   ancestral h 339..342    s 0,39..0,41
+# (v de todos 0,65..0,82). Fora disso (o branco ou o roxo forte do cursor,
+# fundo escuro): None.
+X_CENTRO_ICONE, DY_CENTRO_ICONE, R_ICONE = 1481, 5, 5
+_ICONE_OFFSETS = [(dx, dy) for dy in range(-R_ICONE, R_ICONE + 1)
+                  for dx in range(-R_ICONE, R_ICONE + 1) if abs(dx) + abs(dy) <= R_ICONE]
+_ICONE_CLARO = 120
+_ICONE_MIN_CLAROS = 30          # de 61 (nos prints >= 42)
+_ICONE_V = (0.55, 0.90)
+_ICONE_S_COMUM = 0.14
+_ICONE_S = (0.16, 0.50)
+_ICONE_MATIZ = {"epico": 46, "raro": 230, "lendario": 261, "ancestral": 340}
+_ICONE_MATIZ_MAX = 12
+# dos pixels claros, um a um: ao menos 40% com a cor da mediana (nos
+# prints >= 52%; o resto e "sem cor" ou cinza: o degrade e a beira do
+# icone) e no maximo 20% com outra raridade colorida (nos prints <= 2%;
+# o cinza nao conta, a beira do icone e cinza em qualquer cor)
+_ICONE_CONCORDA = 0.4
+_ICONE_OUTRAS = 0.2
+
+
+def _classificar_icone(rgb):
+    import colorsys
+    r, g, b = (max(0, min(255, float(c))) / 255 for c in rgb)
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    if not _ICONE_V[0] <= v <= _ICONE_V[1]:
+        return None
+    if s < _ICONE_S_COMUM:
+        return "comum"
+    if not _ICONE_S[0] <= s <= _ICONE_S[1]:
+        return None
+    h *= 360
+    melhor, distancia = None, None
+    for chave, matiz in _ICONE_MATIZ.items():
+        d = abs(h - matiz) % 360
+        d = min(d, 360 - d)
+        if distancia is None or d < distancia:
+            melhor, distancia = chave, d
+    return melhor if distancia <= _ICONE_MATIZ_MAX else None
+
+
+def cor_do_icone(rgb, k):
+    """A raridade do icone da k-esima linha da grade, ou None."""
+    y0, x0 = topo(k) + DY_CENTRO_ICONE, X_CENTRO_ICONE
+    if y0 - R_ICONE < 0 or y0 + R_ICONE >= rgb.shape[0] or x0 + R_ICONE >= rgb.shape[1]:
+        return None
+    pts = np.array([rgb[y0 + dy, x0 + dx, :3] for dx, dy in _ICONE_OFFSETS], dtype=float)
+    claros = pts[pts.max(axis=1) >= _ICONE_CLARO]
+    if len(claros) < _ICONE_MIN_CLAROS:
+        return None
+    cor = _classificar_icone(np.median(claros, axis=0))
+    if cor is None:
+        return None
+    cada = [_classificar_icone(p) for p in claros]
+    iguais = sum(1 for c in cada if c == cor)
+    outras = sum(1 for c in cada if c not in (None, "comum", cor))
+    if iguais < _ICONE_CONCORDA * len(claros) or outras > _ICONE_OUTRAS * len(claros):
+        return None
+    return cor
+
+
+def cores_dos_icones(rgb):
+    """A cor do icone de cada linha de apoio, na ordem da tela (None = sem
+    certeza)."""
+    rgb = np.asarray(rgb)
+    _p, ks = _linhas_da_grade(tinta(rgb))
+    return [cor_do_icone(rgb, k) for k in ks]
 
 
 # ------------------------------------------------------------ modelos --
@@ -332,7 +419,10 @@ def _ler_valor(f):
     """(texto, numero) do valor (digitos, "." e "%") na faixa f ja aparada,
     ou (None, None). Cada glifo lido precisa de nota >= _NOTA_GLIFO e de
     _MARGEM_GLIFO sobre o melhor outro caractere na mesma janela (o "0" e
-    o "6" se parecem): valor errado e pior que valor nenhum."""
+    o "6" se parecem): valor errado e pior que valor nenhum. A leitura
+    repetida 2 vezes da sobreposicao NAO protege disso (a troca "0" x "6"
+    e deterministica: sai igual nas 2): as protecoes reais sao esta
+    margem >= 0, o formato do valor e o maximo da lista (ler_apoios)."""
     glifos = _glifos_do_valor(f)
     if not glifos:
         return None, None
