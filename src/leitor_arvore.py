@@ -240,6 +240,59 @@ from leitor_lista_arvore import classificar_status, ler_apoios, ler_lista  # noq
 import leitor_lista_arvore  # noqa: E402
 
 
+# ------------------------------------------------ print deslocado --
+# A lista e a arvore sao lidas numa grade fixa (calibrada em prints de
+# 1920x1080 exatos). Um print que nao e o recorte exato da janela (alguns
+# pixels de outra coisa em cima ou de lado) deslocava tudo: a lista nao era
+# achada, ou todos os nomes e valores saiam "sem dados". A haste do "[" de
+# "[Nucleo Principal]" (2 px de largura, 16 de altura, branca) fica sempre
+# no mesmo lugar da interface: medir onde ela esta no print diz o deslocamento.
+HASTE_X, HASTE_Y = 1473, 352        # canto de cima da haste, nos prints exatos
+_HASTE_ALTURA = (13, 20)            # tamanho aceito da haste (px)
+_HASTE_BRANCO = 190                 # canal mais escuro da haste: 217..255
+_DESLOC_MAX = 4
+
+
+def deslocamento(rgb):
+    """(dx, dy): quantos px o conteudo do print esta deslocado (direita,
+    baixo) em relacao ao recorte exato de 1920x1080, medido pela haste do
+    "[" do cabecalho da lista. (0, 0) quando a haste nao aparece (sem a
+    lista na tela, ou borrada) ou quando o deslocamento passa de 4 px."""
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[0] < 400 or rgb.shape[1] < 1500:
+        return 0, 0
+    m = _DESLOC_MAX
+    y0, y1 = HASTE_Y - m - 2, HASTE_Y + m + 24
+    x0, x1 = HASTE_X - m, HASTE_X + m + 1
+    branco = rgb[y0:y1, x0:x1, :3].min(axis=2) >= _HASTE_BRANCO
+    for coluna in range(branco.shape[1]):        # da esquerda para a direita
+        col = branco[:, coluna]
+        inicio = None
+        for y, v in enumerate(list(col) + [False]):
+            if v and inicio is None:
+                inicio = y
+            elif not v and inicio is not None:
+                if _HASTE_ALTURA[0] <= y - inicio <= _HASTE_ALTURA[1]:
+                    dx, dy = x0 + coluna - HASTE_X, y0 + inicio - HASTE_Y
+                    if abs(dx) <= m and abs(dy) <= m:
+                        return dx, dy
+                inicio = None
+    return 0, 0
+
+
+def alinhar(rgb):
+    """O print levado ao lugar do recorte exato (a haste do "[" no lugar
+    dela). Sem deslocamento, devolve o proprio array."""
+    rgb = np.asarray(rgb)
+    dx, dy = deslocamento(rgb)
+    if not dx and not dy:
+        return rgb
+    h, w = rgb.shape[:2]
+    m = _DESLOC_MAX
+    p = np.pad(rgb, ((m, m), (m, m), (0, 0)), mode="edge")
+    return p[m + dy:m + dy + h, m + dx:m + dx + w]
+
+
 # ------------------------------------------------- a arvore inteira --
 def _valor_do_principal(i):
     """O "Ataque +N" do principal i, como numero."""
@@ -269,7 +322,7 @@ def ler_arvore(rgb):
     a cor da borda (desbloqueado sem dados). A cor so vale se a borda e o
     icone da linha concordam (cor_conferida); senao None, e o nucleo
     continua aberto."""
-    rgb = np.asarray(rgb)
+    rgb = alinhar(rgb)
     if not e_tela_da_arvore(rgb):
         return None
     nucleos = ler_nucleos(rgb)
