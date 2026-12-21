@@ -23,6 +23,7 @@ a imagem de cada nome, como o jogo escreve, e compara com a linha.
 """
 import json
 import os
+import re
 
 import numpy as np
 
@@ -219,6 +220,11 @@ def comparar(a, b, folga_y=2):
 # ------------------------------------------------------------- valor --
 _VALOR = "0123456789.%"
 _NOTA_GLIFO = 0.7           # cada digito lido tem que ter ao menos isso
+# e o 2o caractere (outro, na janela a ate 1 px) nao pode passar dele.
+# Medido nos 7 prints em 1080 e reduzidos a 1280..2560 e de volta: leitura
+# certa tem folga >= +0,008; as erradas (o "0" lido "6" em 1366) ficam em
+# -0,14..-0,16 (o "0" deslocado 1 px casa melhor que o "6" escolhido).
+_MARGEM_GLIFO = 0.0
 _VALOR_MAX_CARS = 7         # "2000" ou "27.00%"
 _MODELOS_VALOR = []
 
@@ -259,14 +265,14 @@ def _notas_das_janelas(f, largura, modelo):
     return melhor
 
 
-def _ler_valor(f):
-    """(texto, numero) do valor (digitos, "." e "%") na faixa f ja aparada,
-    ou (None, None). Os digitos as vezes se encostam: a leitura escolhe os
-    cortes e os glifos juntos (programacao dinamica), cada glifo o mais
-    parecido com um modelo; colunas quase vazias podem ficar de fora."""
+def _glifos_do_valor(f):
+    """[(car, nota, nota do melhor outro car na mesma janela)] do valor na
+    faixa f ja aparada, ou None. Os digitos as vezes se encostam: a leitura
+    escolhe os cortes e os glifos juntos (programacao dinamica), cada glifo
+    o mais parecido com um modelo; colunas quase vazias podem ficar de fora."""
     W = f.shape[1]
     if W == 0:
-        return None, None
+        return None
     vazia = f.max(axis=0) < 0.5
     ganho = np.full(W + 1, -np.inf)
     ganho[0] = 0.0
@@ -299,15 +305,41 @@ def _ler_valor(f):
             if g > ganho[x]:
                 ganho[x], volta[x] = g, (ini, c, nota)
     if ganho[W] == -np.inf:
-        return None, None
-    texto, x = "", W
+        return None
+    glifos, x = [], W
     while x > 0:
         ini, c, nota = volta[x]
         if c is not None:
-            if nota < _NOTA_GLIFO:
-                return None, None
-            texto = c + texto
+            glifos.insert(0, (c, float(nota), _rival(janelas, c, ini, x)))
         x = ini
+    return glifos
+
+
+def _rival(janelas, c, ini, fim):
+    """A melhor nota de outro caractere (nao c) numa janela quase igual a
+    [ini, fim) (comeco e fim a ate 1 px)."""
+    melhor = -1.0
+    for c2, w2, notas in janelas:
+        if c2 == c:
+            continue
+        for s in (ini - 1, ini, ini + 1):
+            if 0 <= s < len(notas) and abs(s + w2 - fim) <= 1:
+                melhor = max(melhor, float(notas[s]))
+    return melhor
+
+
+def _ler_valor(f):
+    """(texto, numero) do valor (digitos, "." e "%") na faixa f ja aparada,
+    ou (None, None). Cada glifo lido precisa de nota >= _NOTA_GLIFO e de
+    _MARGEM_GLIFO sobre o melhor outro caractere na mesma janela (o "0" e
+    o "6" se parecem): valor errado e pior que valor nenhum."""
+    glifos = _glifos_do_valor(f)
+    if not glifos:
+        return None, None
+    for _c, nota, rival in glifos:
+        if nota < _NOTA_GLIFO or nota - rival < _MARGEM_GLIFO:
+            return None, None
+    texto = "".join(c for c, _n, _r in glifos)
     numero = texto[:-1] if texto.endswith("%") else texto
     if (len(texto) > _VALOR_MAX_CARS or not numero or "%" in numero
             or numero.count(".") > 1 or numero.startswith(".") or numero.endswith(".")):
@@ -417,18 +449,25 @@ _VALORES_PRINCIPAIS = {50, 75, 100, 150, 200}
 def ler_lista(rgb):
     """(valores dos principais, [(assinatura, valor)] dos apoios), na ordem
     da tela. Valor que nao deu para ler (ou principal fora de 50, 75, 100,
-    150, 200): None. Sem lista: ([], [])."""
+    150, 200): None. Sem lista: ([], []). Os valores dos apoios aqui NAO
+    sao conferidos (status, formato, maximo): para salvar, use ler_apoios."""
     principais, apoios = _ler(rgb)
     valores = [v if t and t.isdigit() and v in _VALORES_PRINCIPAIS else None
                for t, v in principais]
     return valores, [(nome, valor) for nome, _texto, valor in apoios]
 
 
+# como o jogo escreve o valor: percentual sempre com 2 casas ("2.00%")
+_FORMATO_PERCENTUAL = re.compile(r"^\d{1,2}\.\d{2}%$")
+_FORMATO_INTEIRO = re.compile(r"^\d+$")
+
+
 def ler_apoios(rgb, listas_das_linhas):
     """Para cada linha de apoio da tela: (status, valor). A k-esima linha e
     classificada entre os 8 da lista listas_das_linhas[k] (linha sem lista:
     status None). Status sem certeza, valor ilegivel, fora de (0, maximo]
-    ou com/sem "%" ao contrario do status: (None, None)."""
+    ou fora do formato do status ("12.34%" nos percentuais, so digitos nos
+    outros): (None, None)."""
     saida = []
     for k, (assinatura, texto, valor) in enumerate(_ler(rgb)[1]):
         lista = listas_das_linhas[k] if k < len(listas_das_linhas) else None
@@ -438,8 +477,8 @@ def ler_apoios(rgb, listas_das_linhas):
             continue
         _chave, _nome, _minimo, maximo, percentual = next(
             i for i in arvore_despertar.LISTAS[lista] if i[0] == status)
-        if (texto.endswith("%") != percentual or not 0 < valor <= maximo
-                or (not percentual and "." in texto)):
+        formato = _FORMATO_PERCENTUAL if percentual else _FORMATO_INTEIRO
+        if not formato.match(texto) or not 0 < valor <= maximo:
             saida.append((None, None))
         else:
             saida.append((status, valor))
