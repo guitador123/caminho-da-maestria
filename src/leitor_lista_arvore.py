@@ -119,6 +119,7 @@ _ICONE_OFFSETS = [(dx, dy) for dy in range(-R_ICONE, R_ICONE + 1)
                   for dx in range(-R_ICONE, R_ICONE + 1) if abs(dx) + abs(dy) <= R_ICONE]
 _ICONE_CLARO = 120
 _ICONE_MIN_CLAROS = 30          # de 61 (nos prints >= 42)
+_ICONE_MIN_CLAROS_AO_VIVO = 8   # o icone nitido da captura ao vivo tem menos
 _ICONE_V = (0.55, 0.90)
 _ICONE_S_COMUM = 0.14
 _ICONE_S = (0.16, 0.50)
@@ -178,17 +179,13 @@ def cor_do_icone_na_altura(rgb, y_centro):
         return None
     pts = np.array([rgb[y0 + dy, x0 + dx, :3] for dx, dy in _ICONE_OFFSETS], dtype=float)
     claros = pts[pts.max(axis=1) >= _ICONE_CLARO]
-    if len(claros) < _ICONE_MIN_CLAROS:
+    if len(claros) < _ICONE_MIN_CLAROS_AO_VIVO:
         return None
-    cor = _classificar_icone(np.median(claros, axis=0))
-    if cor is None:
-        return None
-    cada = [_classificar_icone(p) for p in claros]
-    iguais = sum(1 for c in cada if c == cor)
-    outras = sum(1 for c in cada if c not in (None, "comum", cor))
-    if iguais < _ICONE_CONCORDA * len(claros) or outras > _ICONE_OUTRAS * len(claros):
-        return None
-    return cor
+    # so a mediana: na captura ao vivo (sem o borrado do JPG) os pixels do
+    # icone variam muito um a um e a conferencia pixel a pixel recusava
+    # todos (21/12, diagnostico da 2.7.3). O cursor continua barrado porque a
+    # cor so vale se a borda do losango na arvore disser a mesma
+    return _classificar_icone(np.median(claros, axis=0))
 
 
 def cores_dos_icones(rgb):
