@@ -1342,32 +1342,43 @@ class CardPersonagem:
     def _mini_arvore(self, x0, y0, largura, nucleos, personagem, anotada,
                      inexistente):
         """Os 22 nucleos em miniatura, em zigue-zague: 1 linha por secao."""
+        # a Libertacao sai do P2 (indice 4, LV1) e desce, em zigue-zague para
+        # a direita: 4 + 8 passos cabem nos 12 passos do Despertar
         passo = (largura - 16) / (arvore.TOTAL_DESPERTAR - 1)
         altura_linha = 36
         dim_fill, dim_borda, dim_linha = "#1f1c33", "#35304f", "#2a2640"
+        saida_lib = 4
+        pontos = {}
+        for i in range(arvore.TOTAL_NUCLEOS):
+            n = arvore.NUCLEOS[i]
+            if i < arvore.TOTAL_DESPERTAR:
+                k, cy = i, y0 + altura_linha / 2
+            else:
+                if inexistente:
+                    continue
+                k, cy = saida_lib + (i - arvore.TOTAL_DESPERTAR), \
+                    y0 + altura_linha * 1.5
+            deslocamento = 0 if n["tipo"] == "principal" else (-6 if k % 2 else 6)
+            pontos[i] = (x0 + 8 + k * passo, cy + deslocamento)
+        ligacoes = [(i, i + 1) for i in range(arvore.TOTAL_DESPERTAR - 1)]
+        if not inexistente:
+            ligacoes += [(i, i + 1) for i in range(arvore.TOTAL_DESPERTAR,
+                                                    arvore.TOTAL_NUCLEOS - 1)]
+            ligacoes.append((saida_lib, arvore.TOTAL_DESPERTAR))
+        for de, para in ligacoes:
+            aberto = nucleos[de] is not None and nucleos[para] is not None
+            self.create_line([*pontos[de], *pontos[para]],
+                             fill="#6f688f" if aberto else dim_linha,
+                             width=max(1, round(self.s)))
         for secao, inicio, fim in (("despertar", 0, arvore.TOTAL_DESPERTAR),
                                    ("libertacao", arvore.TOTAL_DESPERTAR,
                                     arvore.TOTAL_NUCLEOS)):
             if secao == "libertacao" and inexistente:
                 continue
-            cy = y0 + (altura_linha / 2 if secao == "despertar"
-                       else altura_linha * 1.5)
-            pontos = []
-            for k, i in enumerate(range(inicio, fim)):
-                n = arvore.NUCLEOS[i]
-                px = x0 + 8 + k * passo
-                py = cy if n["tipo"] == "principal" else cy + (-6 if k % 2 else 6)
-                pontos.append((px, py))
-            for k in range(len(pontos) - 1):
-                aberto = (nucleos[inicio + k] is not None
-                          and nucleos[inicio + k + 1] is not None)
-                self.create_line([*pontos[k], *pontos[k + 1]],
-                                 fill="#6f688f" if aberto else dim_linha,
-                                 width=max(1, round(self.s)))
             for k, i in enumerate(range(inicio, fim)):
                 n = arvore.NUCLEOS[i]
                 pos = nucleos[i]
-                px, py = pontos[k]
+                px, py = pontos[i]
                 r = 8 if n["tipo"] == "principal" else 5.5
                 losango = [px, py - r, px + r, py, px, py + r, px - r, py]
                 if pos is None:
@@ -1382,7 +1393,7 @@ class CardPersonagem:
                                     width=max(1, round(1.5 * self.s)))
                 if (anotada and pos is not None and pos.get("status")):
                     ideal = pos["status"] == arvore.perfeito(personagem, i)
-                    rd = 1.8
+                    rd = 2.4
                     self.create_oval(px - rd, py - rd, px + rd, py + rd,
                                      fill="#ffffff" if ideal else "#fcd34d",
                                      outline=CORES["fundo"], width=1)
