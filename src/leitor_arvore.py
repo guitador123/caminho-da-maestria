@@ -6,6 +6,8 @@ Modulo puro (numpy, sem Tk): recebe a imagem da janela do jogo ja levada a
 - e_tela_da_arvore(rgb): a tela aberta e a da arvore?
 - ler_nucleos(rgb): os 22 nucleos (cadeado e cor da borda dos apoios), na
   ordem de arvore_despertar.NUCLEOS.
+- ler_lista / ler_apoios / classificar_status: a lista da direita
+  (leitor_lista_arvore).
 
 Calibrado nos prints de tests/dados/arvore/ (verdade.json).
 """
@@ -205,4 +207,6 @@ def e_tela_da_arvore(rgb):
 
 
 # ------------------------------------------------- lista da direita --
-# (Task 3: leitura das linhas "[Nucleo Principal]" / "[Nucleo de Apoio]".)
+# As linhas "[Nucleo Principal]" / "[Nucleo de Apoio]" (valor e nome do
+# status): em leitor_lista_arvore.py, para este arquivo nao crescer demais.
+from leitor_lista_arvore import classificar_status, ler_apoios, ler_lista  # noqa: E402,F401

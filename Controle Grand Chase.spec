@@ -23,6 +23,8 @@ a = Analysis(
            (os.path.join(SPECPATH, 'src', 'modelos_digitos.json'), 'assets'),
            # e os das outras telas (Level Chaser, colecao)
            (os.path.join(SPECPATH, 'src', 'modelos_fontes.json'), 'assets'),
+           # e os da lista da direita da arvore do Despertar
+           (os.path.join(SPECPATH, 'src', 'modelos_lista_arvore.json'), 'assets'),
            # os icones do canto do jogo (sobreposicao, fase 3)
            (os.path.join(SPECPATH, 'assets', 'hud'), 'assets/hud'),
            # so os PNGs (a pasta tem um .venv de 400 MB e varios logs)
