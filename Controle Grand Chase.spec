@@ -37,7 +37,12 @@ a = Analysis(
            (os.path.join(SPECPATH, 'assets', 'doacao', 'qr_pix.png'), 'assets/doacao')],
     # a assinatura das releases (atualizacao.py importa dentro da funcao)
     hiddenimports=['assinatura',
-                   'cryptography.hazmat.primitives.asymmetric.ed25519'],
+                   'cryptography.hazmat.primitives.asymmetric.ed25519',
+                   # OCR do Windows (ocr_windows importa dentro das funcoes)
+                   'winrt.windows.media.ocr', 'winrt.windows.globalization',
+                   'winrt.windows.graphics.imaging',
+                   'winrt.windows.storage.streams', 'winrt.windows.foundation',
+                   'winrt.windows.foundation.collections'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

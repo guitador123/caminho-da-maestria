@@ -35,5 +35,14 @@ qrcode==8.2
 # assinatura das releases (confere a atualizacao do .exe)
 cryptography==49.0.0
 
+# OCR do Windows (lista da arvore do Despertar na sobreposicao)
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
+
 # --- so para empacotar o .exe (nao e preciso no PC do usuario) ---
 # pyinstaller==6.22.3

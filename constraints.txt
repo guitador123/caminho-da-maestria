@@ -50,4 +50,11 @@ typing-inspection==0.4.2
 typing_extensions==4.16.0
 tzdata==2026.2
 websockets==15.0.1
+winrt-runtime==4.2.1
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
 yarl==1.24.2
