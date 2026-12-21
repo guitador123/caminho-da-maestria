@@ -157,6 +157,20 @@ def cor_do_icone(rgb, k):
     return cor_do_icone_na_altura(rgb, topo(k) + DY_CENTRO_ICONE)
 
 
+def rgb_do_icone_na_altura(rgb, y_centro):
+    """A cor (r, g, b) mediana dos pixels claros do icone na altura y_centro
+    (para o diagnostico e a calibracao), ou None."""
+    rgb = np.asarray(rgb)
+    y0, x0 = int(round(y_centro)), X_CENTRO_ICONE
+    if y0 - R_ICONE < 0 or y0 + R_ICONE >= rgb.shape[0] or x0 + R_ICONE >= rgb.shape[1]:
+        return None
+    pts = np.array([rgb[y0 + dy, x0 + dx, :3] for dx, dy in _ICONE_OFFSETS], dtype=float)
+    claros = pts[pts.max(axis=1) >= _ICONE_CLARO]
+    if len(claros) == 0:
+        return None
+    return tuple(int(c) for c in np.median(claros, axis=0))
+
+
 def cor_do_icone_na_altura(rgb, y_centro):
     """A raridade do icone na altura y_centro (em px da tela 1080), ou None."""
     y0, x0 = int(round(y_centro)), X_CENTRO_ICONE

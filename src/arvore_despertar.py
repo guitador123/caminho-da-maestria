@@ -140,7 +140,11 @@ def _ler_apoio(campo, lista):
     status, valor_txt, cor = (p.strip() for p in partes)
     info = _info(lista, status)
     valor = _numero(valor_txt)
-    if info is None or valor is None or cor not in NOMES_RARIDADES:
+    # cor vazia = status e valor conhecidos, cor ainda nao (a leitura do
+    # jogo achou o texto mas nao a raridade): o dado nao se perde
+    if cor == "":
+        cor = None
+    if info is None or valor is None or (cor is not None and cor not in NOMES_RARIDADES):
         return _apoio_sem_dados()
     if not (0 < valor <= info[3]):
         return _apoio_sem_dados()
@@ -196,8 +200,8 @@ def juntar(nucleos):
             campos.append("")
         elif not pos.get("apoio"):
             campos.append("1")
-        elif pos.get("status") and pos.get("valor") is not None and pos.get("cor"):
-            campos.append(f"{pos['status']}:{_formatar_valor(pos['valor'])}:{pos['cor']}")
+        elif pos.get("status") and pos.get("valor") is not None:
+            campos.append(f"{pos['status']}:{_formatar_valor(pos['valor'])}:{pos.get('cor') or ''}")
         else:
             campos.append("+")
     campos += [""] * (TOTAL_NUCLEOS - len(campos))
@@ -366,6 +370,8 @@ def proximo_passo(nucleos, personagem, estado):
             return (f"Troque o {_onde(i)}: "
                     f"{nome_status(nucleos[i]['status'])} → {nome_status(ideal)}")
     for i in apoios:
+        if nucleos[i].get("cor") is None:
+            return f"Anote a cor do {_onde(i)}"
         if nucleos[i].get("cor") != "ancestral":
             cor = NOMES_RARIDADES.get(nucleos[i].get("cor"), "sem cor")
             return f"O {_onde(i)} é {cor}: o máximo é Ancestral"

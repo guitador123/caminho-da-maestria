@@ -17,6 +17,8 @@ _FORMATO_PERCENTUAL = re.compile(r"^\d{1,2}\.\d{2}$")
 _FORMATO_INTEIRO = re.compile(r"^\d+$")
 _AUMENTAM_EM = re.compile(r"\s+aumentam\s+em\s+", re.IGNORECASE)
 _BOLETIM = "•·*-–—>»◦"
+_LETRA_DIGITO = {"A": "4", "O": "0", "o": "0", "D": "0", "l": "1", "I": "1",
+                 "|": "1", "S": "5", "s": "5", "B": "8", "Z": "2", "z": "2"}
 
 
 def _sem_acento(texto):
@@ -104,6 +106,9 @@ def _ler_valor(texto):
     if percentual:
         texto = texto[:-1].strip()
     texto = texto.replace(",", ".")
+    # letras que o OCR do Windows confunde com digitos ("22A1%" = 22.41%)
+    if any(c.isdigit() for c in texto):
+        texto = "".join(_LETRA_DIGITO.get(c, c) for c in texto)
     if percentual and _FORMATO_INTEIRO.match(texto) and len(texto) in (3, 4):
         texto = texto[:-2] + "." + texto[-2:]
     if percentual:

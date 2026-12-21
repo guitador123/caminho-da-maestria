@@ -382,12 +382,34 @@ def diagnosticar_arvore(rgb, tamanho_print, leitura):
         linhas = ocr_windows.ler_linhas(leitor_arvore.recorte_da_lista(rgb)) or []
         resumo = "; ".join(f"{i}:{n.get('status')}/{n.get('valor')}/{n.get('cor')}"
                            for i, n in enumerate(nucleos or []) if n and n.get("apoio"))
+        cores = []
+        try:
+            import arvore_despertar
+            import interpretar_lista
+            import leitor_lista_arvore
+            achados = interpretar_lista.indices([t for t, _y in linhas])
+            ias = achados[1] if achados else []
+            centros = leitor_arvore.centros()
+            abertos = [i for i, n in enumerate(leitor_arvore.ler_nucleos(rgb))
+                       if n and n.get('apoio')]
+            for k, i in enumerate(abertos):
+                x, y = centros[i]
+                borda = leitor_arvore.cor_da_borda(rgb, x, y)
+                icone = None
+                if k < len(ias):
+                    icone = leitor_lista_arvore.rgb_do_icone_na_altura(
+                        rgb, linhas[ias[k]][1] + leitor_arvore.CAIXA_DA_LISTA[1])
+                cores.append(f"{i}:borda={borda}/{leitor_arvore.classificar_cor(borda) if borda else None}"
+                             f",icone={icone}")
+        except Exception as erro_cor:
+            cores.append(f"erro={erro_cor!r}")
         registrar(f"[Diagnostico arvore] print={tamanho_print} "
                   f"desloc={leitor_arvore.deslocamento(rgb)} "
                   f"ocr_disponivel={ocr_windows.disponivel()} "
                   f"sem_lista={bool((leitura or {}).get('sem_lista'))} "
                   f"linhas={[round(y) for _t, y in linhas]} "
-                  f"texto={[t for t, _y in linhas]} apoios=[{resumo}]")
+                  f"texto={[t for t, _y in linhas]} apoios=[{resumo}] "
+                  f"cores=[{'; '.join(cores)}]")
     except Exception as erro:
         falha("[Sobreposicao] diagnostico da arvore", erro)
 
