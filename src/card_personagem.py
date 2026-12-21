@@ -1248,7 +1248,7 @@ class CardPersonagem:
         dados = self.dados
         lay = self._layout()
         nome = dados.get("nome")
-        estado = (dados.get("libertacao") or "").strip().upper() or "FALSO"
+        estado = arvore.estado(dados.get("libertacao"))
         texto = dados.get("arvore") or ""
         anotada = arvore.anotada(texto)
         inexistente = estado == "INEXISTENTE"

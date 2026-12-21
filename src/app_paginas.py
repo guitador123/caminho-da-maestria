@@ -169,10 +169,12 @@ class PaginasMixin:
         if not mascara.any():
             return False
         valores = {}
+        coluna_estado = _coluna_no_df(df, "libertacao")
+        if estado is not None and coluna_estado is None:
+            return False        # nao ha onde guardar o Estado
         if estado is None:
-            coluna_estado = _coluna_no_df(df, "libertacao")
             atual = df.loc[mascara, coluna_estado].iloc[0] if coluna_estado else ""
-            estado_contas = arvore.texto_limpo(atual).upper() or "FALSO"
+            estado_contas = arvore.estado(atual)
         else:
             estado_contas = valores["libertacao"] = str(estado)
         if nucleos is not None:

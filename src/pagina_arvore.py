@@ -21,7 +21,7 @@ from PIL import ImageTk
 
 import arvore_despertar as arvore
 import tema_visual as tv
-from card_personagem import CORES_RARIDADE
+from card_personagem import CORES_RARIDADE, _fracao
 from dados_app import NOMES_RARIDADES
 from paginas import TOPO_ABAS, PaginaBase, _vidro
 from registro import falha
@@ -43,13 +43,12 @@ ROTULO_ESTADO = {"FALSO": "Libertação: não feita",
 
 # rotulo curto dos principais (dentro/abaixo do losango)
 ROTULOS_CURTOS = {"Habilidade": "HAB"}
-SAIDA_LIBERTACAO = 4           # a Libertacao sai do LV1 (indice 4)
+SAIDA_LIBERTACAO = arvore.SAIDA_LIBERTACAO   # a Libertacao sai do LV1
 
 
 def estado_dos_dados(dados):
     """O Estado da Libertacao dos dados do card (vazio = FALSO)."""
-    estado = arvore.texto_limpo((dados or {}).get("libertacao")).upper()
-    return estado if estado in PROXIMO_ESTADO else "FALSO"
+    return arvore.estado((dados or {}).get("libertacao"))
 
 
 def nucleos_dos_dados(dados):
@@ -77,6 +76,13 @@ def nome_do_nucleo(indice):
         return n["rotulo"]
     onde = arvore._onde(indice)
     return onde[:1].upper() + onde[1:]
+
+
+def _posicao_do_apoio(indice):
+    """'1º apoio · HAB' / '1º apoio · L1' (o apoio e o que vem depois do principal)."""
+    # o principal de que o apoio sai: o ultimo principal antes dele
+    principal = max(i for i in range(indice) if arvore.NUCLEOS[i]["tipo"] == "principal")
+    return f"{arvore._ordinal_apoio(indice)}º apoio · {rotulo_curto(principal)}"
 
 
 def texto_do_valor(indice, pos):
@@ -170,6 +176,13 @@ class PaginaArvore(PaginaBase):
         """FALSO -> VERDADEIRO -> INEXISTENTE -> FALSO (vale na hora e salva)."""
         if self.somente_ver:
             return
+        from config_app import ABA_GERAL
+        from dados_app import _coluna_no_df
+        df = self.app.dfs.get(ABA_GERAL)
+        if df is None or _coluna_no_df(df, "libertacao") is None:
+            self.app.status("Não deu para gravar o estado da Libertação "
+                            "nesta conta.")
+            return
         novo = PROXIMO_ESTADO.get(self.estado, "FALSO")
         # sem arvore anotada, so o Estado muda (nao inventa a arvore a
         # partir dos contadores)
@@ -213,6 +226,17 @@ class PaginaArvore(PaginaBase):
                         and vista[i]["status"] == arvore.perfeito(self.nome, i))
         return abertos, fim - inicio, epicos, perfeitos, len(apoios)
 
+    def _epicos(self, inicio, fim, calculado):
+        """Epicos+ da secao: o salvo enquanto nenhum apoio dela tem cor
+        (arvore ainda sem as cores); depois, o calculado."""
+        if any(p is not None and p.get("apoio") and p.get("cor")
+               for p in self.nucleos[inicio:fim]):
+            return calculado
+        if inicio == 0:
+            return _fracao(self.dados.get("nucleos_epicos"))[0]
+        salvo = arvore._numero(self.dados.get("libertacao_epicos"))
+        return int(salvo) if salvo is not None else calculado
+
     # --------------------------------------------------------- desenho
     def desenhar_conteudo(self, lay, largura, altura):
         util = min(largura - 2 * lay.f(24), lay.w(self.LARGURA))
@@ -238,6 +262,7 @@ class PaginaArvore(PaginaBase):
                     lay.f(20), "#ffffff", "bold")
         # contagens por secao
         a, t, e, p, n = self._contagens(0, arvore.TOTAL_DESPERTAR)
+        e = self._epicos(0, arvore.TOTAL_DESPERTAR, e)
         self._texto(xe, y + lay.f(54), f"Despertar {a}/{t} · Épicos+ {e}/9 · "
                     f"perfeitos {p}/{n}", lay.f(13), tv.CORES["texto"], "bold")
         if self.estado == "INEXISTENTE":
@@ -247,6 +272,7 @@ class PaginaArvore(PaginaBase):
         else:
             a, t, e, p, n = self._contagens(arvore.TOTAL_DESPERTAR,
                                             arvore.TOTAL_NUCLEOS)
+            e = self._epicos(arvore.TOTAL_DESPERTAR, arvore.TOTAL_NUCLEOS, e)
             linha = (f"Libertação {a}/{t} · Épicos+ {e}/4 · "
                      f"perfeitos {p}/{n}")
         self._texto(xe, y + lay.f(78), linha, lay.f(13), tv.CORES["suave"], "bold")
@@ -416,7 +442,8 @@ class PaginaArvore(PaginaBase):
                 else:
                     principais.append((f"{rotulo_curto(i)} · {n['valor']}", "#ffffff"))
             elif pos is None:
-                apoios.append(("– bloqueado", tv.CORES["suave"]))
+                apoios.append((f"{_posicao_do_apoio(i)} – bloqueado",
+                               tv.CORES["suave"]))
             elif not pos.get("status"):
                 apoios.append(("desbloqueado, sem dados", "#c4b5fd"))
             else:

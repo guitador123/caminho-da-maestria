@@ -6,11 +6,12 @@ Formato no banco: 22 campos separados por '|', na ordem de NUCLEOS.
 """
 import math
 
-from dados_app import NOMES_RARIDADES
+from dados_app import NOMES_RARIDADES, _verdadeiro
 
 COLUNA_ARVORE = "arvore_despertar"
 TOTAL_DESPERTAR = 13
 TOTAL_NUCLEOS = 22
+SAIDA_LIBERTACAO = 4           # a Libertacao sai do LV1 (indice 4)
 ORDEM_RARIDADE = ["comum", "raro", "epico", "lendario", "ancestral"]
 EPICOS_OU_MAIS = ("epico", "lendario", "ancestral")
 PONTOS_RARIDADE = {"comum": 0, "raro": 1, "epico": 2, "lendario": 3, "ancestral": 4}
@@ -154,6 +155,19 @@ def texto_limpo(texto):
     return "" if texto.lower() in ("nan", "none") else texto
 
 
+def estado(valor):
+    """O Estado da Libertacao de qualquer valor cru (texto, bool, NaN...):
+    'VERDADEIRO', 'INEXISTENTE' ou 'FALSO' (vazio/desconhecido = FALSO)."""
+    if _verdadeiro(valor):
+        return "VERDADEIRO"
+    if texto_limpo(valor).upper() == "INEXISTENTE":
+        return "INEXISTENTE"
+    return "FALSO"
+
+
+_normalizar_estado = estado
+
+
 def ler(texto):
     """Texto do banco -> 22 posicoes (None = bloqueado). Nunca levanta erro."""
     campos = texto_limpo(texto).split("|")
@@ -198,11 +212,22 @@ def _faixa(indice):
     return (0, TOTAL_DESPERTAR) if indice < TOTAL_DESPERTAR else (TOTAL_DESPERTAR, TOTAL_NUCLEOS)
 
 
+def _abrir(lista, de, ate):
+    for i in range(de, ate):
+        if lista[i] is None:
+            lista[i] = (_principal_aberto() if NUCLEOS[i]["tipo"] == "principal"
+                        else _apoio_sem_dados())
+
+
 def marcar(nucleos, indice, desbloqueado):
     """Desbloqueio em ordem dentro da secao. Devolve uma lista nova."""
     novo = [dict(p) if p is not None else None for p in nucleos]
     inicio, fim = _faixa(indice)
     if desbloqueado:
+        if indice >= TOTAL_DESPERTAR:
+            # a Libertacao sai do LV1: abre o caminho ate la
+            _abrir(novo, 0, SAIDA_LIBERTACAO + 1)
+            inicio = TOTAL_DESPERTAR
         for i in range(inicio, indice + 1):
             if novo[i] is None:
                 novo[i] = (_principal_aberto() if NUCLEOS[i]["tipo"] == "principal"
@@ -247,10 +272,11 @@ def validar_apoio(indice, status, valor, cor):
 
 
 def _libertacao_conta(estado):
-    return estado == "VERDADEIRO"
+    return _normalizar_estado(estado) == "VERDADEIRO"
 
 
 def contadores(nucleos, estado):
+    estado = _normalizar_estado(estado)
     des = nucleos[:TOTAL_DESPERTAR]
     lib = nucleos[TOTAL_DESPERTAR:TOTAL_NUCLEOS]
 
@@ -282,6 +308,7 @@ def _total_pontos(estado):
 
 
 def nota(nucleos, personagem, estado):
+    estado = _normalizar_estado(estado)
     pontos = 0
     for i in _indices_ativos(estado):
         p = nucleos[i]
@@ -315,6 +342,7 @@ def _falta_desbloquear(indice):
 
 
 def proximo_passo(nucleos, personagem, estado):
+    estado = _normalizar_estado(estado)
     for i in range(TOTAL_DESPERTAR):
         if nucleos[i] is None:
             return _falta_desbloquear(i)

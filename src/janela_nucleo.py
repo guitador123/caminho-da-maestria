@@ -227,7 +227,8 @@ class JanelaNucleo(ctk.CTkToplevel):
         self._pintar_dica()
         if not self.valido():
             return
-        nucleos = arvore.marcar(self._nucleos(), self.indice,
+        antes = self._nucleos()
+        nucleos = arvore.marcar(antes, self.indice,
                                 bool(self.desbloqueado.get()))
         if self.desbloqueado.get() and self._apoio():
             status, valor, cor = self._escolhido()
@@ -238,6 +239,8 @@ class JanelaNucleo(ctk.CTkToplevel):
             else:
                 nucleos[self.indice] = {"apoio": True, "status": None,
                                         "valor": None, "cor": None}
+        if nucleos == antes:
+            return                    # nada mudou: nao anota uma arvore antiga
         try:
             if self.app.gravar_arvore(self.nome, nucleos):
                 self.mudou = True
