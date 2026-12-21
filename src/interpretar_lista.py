@@ -37,6 +37,12 @@ def _limpar_linha(linha):
     return str(linha).strip().lstrip(_BOLETIM + " \t").strip()
 
 
+def _e_linha(texto):
+    """Linha de verdade da lista (e nao um pedaco solto que o OCR tirou de
+    um floco de neve, como "4."): pelo menos 3 letras."""
+    return sum(1 for c in str(texto) if c.isalpha()) >= 3
+
+
 def indices(linhas):
     """(indices das linhas de principal, indices das de apoio) em `linhas`,
     pelos cabecalhos "[Nucleo Principal]" e "[Nucleo de Apoio]" (sem acento,
@@ -53,9 +59,9 @@ def indices(linhas):
     if i_principal is None:
         return None
     fim = i_apoio if i_apoio is not None else len(linhas)
-    principais = [i for i in range(i_principal + 1, fim) if str(linhas[i]).strip()]
+    principais = [i for i in range(i_principal + 1, fim) if _e_linha(linhas[i])]
     apoios = ([] if i_apoio is None else
-              [i for i in range(i_apoio + 1, len(linhas)) if str(linhas[i]).strip()])
+              [i for i in range(i_apoio + 1, len(linhas)) if _e_linha(linhas[i])])
     return principais, apoios
 
 
@@ -159,4 +165,19 @@ def ler_apoio(linha, lista):
         return chave, valor
     if len(candidatos) == 1 and any(f.startswith(nome_norm) for f in formas):
         return chave, valor
+    # nome cortado pelo OCR ("Recuperacao + 2.00%" serve para HP e para
+    # MP/AP): desempata pela faixa que o jogo mostra na lista (o minimo nao
+    # e garantido, mas so um dos candidatos com o prefixo tem o valor nela)
+    com_prefixo = [c for c in candidatos if any(f.startswith(nome_norm) for f in c[2])]
+    if len(nome_norm) >= 5 and len(com_prefixo) > 1:
+        dentro = [c for c in com_prefixo if _na_faixa(lista, c[1], valor)]
+        if len(dentro) == 1:
+            return dentro[0][1], valor
     return None, None
+
+
+def _na_faixa(lista, chave, valor):
+    for c, _nome, minimo, maximo, _p in arvore_despertar.LISTAS[lista]:
+        if c == chave:
+            return minimo <= valor <= maximo
+    return False

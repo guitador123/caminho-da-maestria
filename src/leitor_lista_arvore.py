@@ -121,8 +121,8 @@ _ICONE_CLARO = 120
 _ICONE_MIN_CLAROS = 30          # de 61 (nos prints >= 42)
 _ICONE_MIN_CLAROS_AO_VIVO = 8   # o icone nitido da captura ao vivo tem menos
 _ICONE_V = (0.55, 0.90)
-_ICONE_S_COMUM = 0.14
-_ICONE_S = (0.16, 0.70)            # ao vivo o ancestral chega a 0,55 (nos JPG 0,39..0,41)
+_ICONE_S_COMUM = 0.17          # ao vivo o comum chega a 0,15
+_ICONE_S = (0.17, 0.70)            # ao vivo o ancestral chega a 0,55 (nos JPG 0,39..0,41)
 _ICONE_MATIZ = {"epico": 46, "raro": 230, "lendario": 261, "ancestral": 340}
 _ICONE_MATIZ_MAX = 12
 # dos pixels claros, um a um: ao menos 40% com a cor da mediana (nos
