@@ -110,7 +110,9 @@ EXTRAS_OPCIONAIS = {
                     # colecao de cartas (15.4, sql/colecao_cartas.sql)
                     "colecao_cartas",
                     # pet do Sistema de Recompensa (20, sql/pet_recompensa.sql)
-                    "pet_recompensa"},
+                    "pet_recompensa",
+                    # arvore do Despertar e da Libertacao (sql/arvore_despertar.sql)
+                    "arvore_despertar"},
     # o Colar (15.5, sql/colar.sql)
     "acessorios_titulo": {"colar"},
     # as 4 cartas de cada equipamento (15.3, sql/cartas_void.sql)

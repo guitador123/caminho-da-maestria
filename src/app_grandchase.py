@@ -42,6 +42,7 @@ from app_paginas import PaginasMixin          # guias: Maestria/Guilda/Evolucao
 from app_discord import DiscordMixin          # o bot do Discord salvou: atualiza
 from rolagem import RolagemSuave              # roda do mouse suave
 from dados_app import COLUNA_PET, STATUS_PERSONAGEM, _decimal
+from arvore_despertar import COLUNA_ARVORE, texto_limpo
 
 # constantes e helpers (reexportados: outros modulos e os testes importam
 # daqui, ex.: `from app_grandchase import FILTRO_VOID, _num`)
@@ -355,6 +356,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                                       or linha_geral.get("libertacao_epicos")),
             # pet do Sistema de Recompensa (20): '11|Bolinha' ou vazio
             "pet": por_chave.get(coluna_banco(COLUNA_PET)) or "",
+            # arvore do Despertar/Libertacao: texto cru (vazio = sem anotacao)
+            "arvore": texto_limpo(por_chave.get(coluna_banco(COLUNA_ARVORE))),
             "titulo": (linha_acess.get("Título")
                        or linha_acess.get("titulo") or ""),
             # as chaves sao NORMALIZADAS (via coluna_banco) para casar com a

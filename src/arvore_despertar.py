@@ -8,6 +8,7 @@ import math
 
 from dados_app import NOMES_RARIDADES
 
+COLUNA_ARVORE = "arvore_despertar"
 TOTAL_DESPERTAR = 13
 TOTAL_NUCLEOS = 22
 ORDEM_RARIDADE = ["comum", "raro", "epico", "lendario", "ancestral"]
@@ -145,9 +146,17 @@ def _ler_apoio(campo, lista):
     return {"apoio": True, "status": status, "valor": valor, "cor": cor}
 
 
+def texto_limpo(texto):
+    """Texto cru da coluna; None, NaN (celula vazia do pandas) e "nan"/"none" viram ""."""
+    if texto is None or (isinstance(texto, float) and math.isnan(texto)):
+        return ""
+    texto = str(texto).strip()
+    return "" if texto.lower() in ("nan", "none") else texto
+
+
 def ler(texto):
     """Texto do banco -> 22 posicoes (None = bloqueado). Nunca levanta erro."""
-    campos = str(texto or "").split("|")
+    campos = texto_limpo(texto).split("|")
     campos = (campos + [""] * TOTAL_NUCLEOS)[:TOTAL_NUCLEOS]
     saida = []
     for campo, n in zip(campos, NUCLEOS):

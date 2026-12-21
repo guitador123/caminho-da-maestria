@@ -125,6 +125,8 @@ ALIASES[normalizar("Void (1, 2 e 3) Andar")] = "void123_andar"
 ALIASES[normalizar("Coleção de Cartas")] = "colecao_cartas"
 # Pet do Sistema de Recompensa (20): "Pet de Recompensa" -> "pet_recompensa"
 ALIASES[normalizar("Pet de Recompensa")] = "pet_recompensa"
+# Arvore do Despertar e da Libertacao: "Árvore do Despertar" -> "arvore_despertar"
+ALIASES[normalizar("Árvore do Despertar")] = "arvore_despertar"
 # Propriedades do Void (23): "Propriedades Escudo" -> "prop_escudos"
 for _peca, _rotulo in (("arma", "Arma"), ("luvas", "Luvas"), ("cota", "Cota"),
                        ("botas", "Botas"), ("capa", "Capa"),
