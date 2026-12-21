@@ -1,0 +1,208 @@
+"""Leitor da tela "Arvore de Talentos -> Despertar" (sobreposicao, fase 2).
+
+Modulo puro (numpy, sem Tk): recebe a imagem da janela do jogo ja levada a
+1920x1080 (leitor_status.para_1080) como array RGB (altura, largura, 3).
+
+- e_tela_da_arvore(rgb): a tela aberta e a da arvore?
+- ler_nucleos(rgb): os 22 nucleos (cadeado e cor da borda dos apoios), na
+  ordem de arvore_despertar.NUCLEOS.
+
+Calibrado nos prints de tests/dados/arvore/ (verdade.json).
+"""
+import colorsys
+
+import numpy as np
+
+import arvore_despertar
+
+# ------------------------------------------------------ posicoes na tela --
+# arvore_despertar.posicoes() da o desenho do jogo (x certo, y a partir do
+# topo da arvore). Na tela 1920x1080 a arvore comeca _DY px mais abaixo, e
+# alguns losangos ficam uns pixels fora do desenho: _AJUSTE (medido nos
+# prints, igual em todos).
+_DY = 349
+_AJUSTE = {
+    0: (2, 4), 4: (0, 4), 8: (0, 4), 12: (0, 4),          # principais Despertar
+    1: (1, -1), 2: (1, 0), 3: (1, -1),                    # arco HAB -> LV1
+    5: (-3, -1), 6: (-4, 0), 7: (-2, -1),                 # arco LV1 -> LV2
+    9: (-8, -1), 10: (-8, 0), 11: (-6, -1),               # arco LV2 -> LV3
+    13: (0, 2), 15: (0, 2), 17: (0, 2), 19: (0, 2), 21: (0, 2),  # L1..L5
+    14: (1, 0), 16: (1, 0), 18: (2, 0), 20: (1, 0),       # apoios Libertacao
+}
+
+
+def centros():
+    """Os 22 centros (x, y) inteiros dos losangos na tela 1920x1080."""
+    saida = []
+    for i, (x, y) in enumerate(arvore_despertar.posicoes()):
+        dx, dy = _AJUSTE.get(i, (0, 0))
+        saida.append((int(round(x)) + dx, int(round(y)) + _DY + dy))
+    return saida
+
+
+def _e_principal(i):
+    return arvore_despertar.NUCLEOS[i]["tipo"] == "principal"
+
+
+def _janela(rgb, x, y, r):
+    """Quadrado (2r+1)^2 em volta de (x, y), em int (sem estourar uint8);
+    None se sair da imagem."""
+    h, w = rgb.shape[:2]
+    if x - r < 0 or y - r < 0 or x + r >= w or y + r >= h:
+        return None
+    return rgb[y - r:y + r + 1, x - r:x + r + 1].astype(np.int32)
+
+
+def _faixa(r, perto, longe, eixo_min=None, eixo_max=None):
+    """Mascara (2r+1)^2 dos pontos com distancia de losango |dx|+|dy| entre
+    perto e longe; eixo_min/eixo_max filtram min(|dx|, |dy|) (longe/perto
+    dos vertices)."""
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    d = np.abs(xx) + np.abs(yy)
+    m = (d >= perto) & (d <= longe)
+    menor = np.minimum(np.abs(xx), np.abs(yy))
+    if eixo_min is not None:
+        m &= menor >= eixo_min
+    if eixo_max is not None:
+        m &= menor <= eixo_max
+    return m
+
+
+# --------------------------------------------------------------- cadeado --
+# O cadeado e cinza-claro sobre fundo cinza-escuro: quase sem cor. Aberto, o
+# miolo tem cor (icone da habilidade nos principais, lilas nos apoios).
+# Medida: a media de (max - min) dos canais no miolo (raio ~40% do losango).
+# Nos prints: principal aberto >= 63, fechado <= 11; apoio aberto >= 30,
+# fechado <= 12.
+_MIOLO = {"principal": 18, "apoio": 9}
+_COR_MINIMA_ABERTO = {"principal": 32, "apoio": 20}
+
+
+def _aberto(rgb, i, x, y):
+    tipo = arvore_despertar.NUCLEOS[i]["tipo"]
+    r = _MIOLO[tipo]
+    janela = _janela(rgb, x, y, r)
+    if janela is None:
+        return False
+    px = janela[_faixa(r, 0, r)]
+    croma = (px.max(axis=1) - px.min(axis=1)).mean()
+    return croma >= _COR_MINIMA_ABERTO[tipo]
+
+
+# ------------------------------------------------------- cor da borda --
+# A borda colorida do apoio fica a 32..38 px (|dx|+|dy|) do centro. As
+# ligacoes entre nucleos chegam no meio das arestas, entao a amostra fica
+# perto dos 4 vertices; dos pixels da faixa vale o 40% mais claro (a borda,
+# nao o fundo escuro), e a mediana deles.
+_R_BORDA = 40
+_MASCARA_BORDA = _faixa(_R_BORDA, 32, 38, eixo_max=10)
+
+# medianas medidas nos prints (tests/dados/arvore)
+REFERENCIAS_COR = {
+    "comum": (83, 84, 89),
+    "raro": (36, 112, 175),
+    "epico": (150, 136, 35),
+    "lendario": (133, 76, 184),
+    "ancestral": (197, 44, 97),
+}
+_BRILHO_MINIMO = 0.20       # mais escuro que isso: algo cobre a borda
+_SATURACAO_COMUM = 0.25     # abaixo: cinza (comum); nos prints <= 0.08 x >= 0.57
+_MATIZ_MAXIMO = 25          # graus de distancia ate o matiz da referencia
+
+
+def _hsv(rgb):
+    r, g, b = (max(0, min(255, int(c))) / 255 for c in rgb)
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    return h * 360, s, v
+
+
+_MATIZES = {chave: _hsv(rgb)[0] for chave, rgb in REFERENCIAS_COR.items()
+            if chave != "comum"}
+
+
+def classificar_cor(rgb):
+    """Raridade da cor media da borda ('comum'..'ancestral') ou None."""
+    h, s, v = _hsv(rgb)
+    if v < _BRILHO_MINIMO:
+        return None
+    if s < _SATURACAO_COMUM:
+        return "comum"
+    melhor, distancia = None, None
+    for chave, matiz in _MATIZES.items():
+        d = abs(h - matiz) % 360
+        d = min(d, 360 - d)
+        if distancia is None or d < distancia:
+            melhor, distancia = chave, d
+    return melhor if distancia <= _MATIZ_MAXIMO else None
+
+
+def cor_da_borda(rgb, x, y):
+    """Cor (r, g, b) da borda do losango de apoio em (x, y), ou None."""
+    janela = _janela(rgb, x, y, _R_BORDA)
+    if janela is None:
+        return None
+    px = janela[_MASCARA_BORDA]
+    brilho = px.max(axis=1)
+    claros = px[brilho >= np.percentile(brilho, 60)]
+    return tuple(int(c) for c in np.median(claros, axis=0))
+
+
+# ------------------------------------------------------- leitura da arvore --
+def ler_nucleos(rgb):
+    """Os 22 nucleos: None = cadeado; principal aberto {"apoio": False};
+    apoio aberto {"apoio": True, "cor": raridade ou None}."""
+    rgb = np.asarray(rgb)
+    saida = []
+    for i, (x, y) in enumerate(centros()):
+        if not _aberto(rgb, i, x, y):
+            saida.append(None)
+        elif _e_principal(i):
+            saida.append({"apoio": False})
+        else:
+            media = cor_da_borda(rgb, x, y)
+            cor = classificar_cor(media) if media is not None else None
+            saida.append({"apoio": True, "cor": cor})
+    return saida
+
+
+# ------------------------------------------------------- deteccao da tela --
+# Todo losango principal (aberto ou com cadeado) tem uma moldura escura a
+# 46..50 px (|dx|+|dy|) do centro, entre o miolo claro (38..42) e o
+# enfeite de fora (54..57). Mede-se no meio das arestas (longe das pontas).
+# Nos prints: moldura <= 29; miolo - moldura >= 105; fora - moldura >= 9
+# (so um caso; os outros >= 20).
+_R_TELA = 60
+_TELA_MIOLO = _faixa(_R_TELA, 38, 42, eixo_min=10)
+_TELA_MOLDURA = _faixa(_R_TELA, 46, 50, eixo_min=10)
+_TELA_FORA = _faixa(_R_TELA, 54, 57, eixo_min=10)
+_MOLDURA_MAXIMA = 45
+_CONTRASTE_MIOLO = 70
+_CONTRASTE_FORA = 15
+_PRINCIPAIS_MINIMOS = 7     # de 9 (o mouse ou um floco podem cobrir algum)
+
+
+def _losango_grande(rgb, x, y):
+    janela = _janela(rgb, x, y, _R_TELA)
+    if janela is None:
+        return False
+    brilho = janela.max(axis=2)
+    miolo = np.median(brilho[_TELA_MIOLO])
+    moldura = np.median(brilho[_TELA_MOLDURA])
+    fora = np.median(brilho[_TELA_FORA])
+    return (moldura <= _MOLDURA_MAXIMA and miolo - moldura >= _CONTRASTE_MIOLO
+            and fora - moldura >= _CONTRASTE_FORA)
+
+
+def e_tela_da_arvore(rgb):
+    """True se a imagem (1920x1080) mostra a arvore do Despertar: o losango
+    grande dos principais em pelo menos 7 das 9 posicoes."""
+    rgb = np.asarray(rgb)
+    if rgb.ndim != 3 or rgb.shape[2] < 3:
+        return False
+    achados = sum(1 for i, (x, y) in enumerate(centros())
+                  if _e_principal(i) and _losango_grande(rgb, x, y))
+    return achados >= _PRINCIPAIS_MINIMOS
+
+
+# ------------------------------------------------- lista da direita --
+# (Task 3: leitura das linhas "[Nucleo Principal]" / "[Nucleo de Apoio]".)
