@@ -206,6 +206,33 @@ def e_tela_da_arvore(rgb):
     return achados >= _PRINCIPAIS_MINIMOS
 
 
+def pode_ser_a_arvore(img):
+    """Teste barato num print da janela do jogo (PIL, qualquer tamanho
+    16:9), antes de levar a imagem inteira a 1080: so recorta e amplia/
+    reduz os 9 quadrados dos losangos principais e faz neles o mesmo teste
+    de e_tela_da_arvore."""
+    from PIL import Image
+    w, h = img.size
+    if w <= 0 or h <= 0:
+        return False
+    sx, sy = w / 1920, h / 1080
+    lado = 2 * _R_TELA + 1
+    achados = 0
+    for i, (x, y) in enumerate(centros()):
+        if not _e_principal(i):
+            continue
+        caixa = (round((x - _R_TELA) * sx), round((y - _R_TELA) * sy),
+                 round((x + _R_TELA + 1) * sx), round((y + _R_TELA + 1) * sy))
+        if caixa[0] < 0 or caixa[1] < 0 or caixa[2] > w or caixa[3] > h:
+            continue
+        quadrado = img.crop(caixa).convert("RGB")
+        if quadrado.size != (lado, lado):
+            quadrado = quadrado.resize((lado, lado), Image.LANCZOS)
+        if _losango_grande(np.asarray(quadrado), _R_TELA, _R_TELA):
+            achados += 1
+    return achados >= _PRINCIPAIS_MINIMOS
+
+
 # ------------------------------------------------- lista da direita --
 # As linhas "[Nucleo Principal]" / "[Nucleo de Apoio]" (valor e nome do
 # status): em leitor_lista_arvore.py, para este arquivo nao crescer demais.

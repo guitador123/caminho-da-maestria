@@ -166,12 +166,46 @@ if sys.platform == "win32":
         estilo = _u32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         _u32.SetWindowLongW(hwnd, GWL_EXSTYLE, estilo | NOACTIVATE | TOOLWINDOW)
         return hwnd
+
+    def _definir_afinidade(hwnd, flag):
+        """SetWindowDisplayAffinity (Windows 10 2004+ para 0x11)."""
+        _u32.SetWindowDisplayAffinity.argtypes = [wintypes.HWND, wintypes.DWORD]
+        _u32.SetWindowDisplayAffinity.restype = wintypes.BOOL
+        if not _u32.SetWindowDisplayAffinity(hwnd, flag):
+            raise ctypes.WinError()
+        return True
+
+    def _hwnd_de(janela):
+        return _u32.GetParent(janela.winfo_id()) or janela.winfo_id()
 else:                                   # (o app e so para Windows)
     def pid_da_janela(_h): return 0
     def achar_jogo(): return None
     def area_do_jogo(_h): return None
     def em_primeiro_plano(): return None
     def sem_roubar_foco(janela): return janela.winfo_id()
+    def _definir_afinidade(_h, _f): return False
+    def _hwnd_de(janela): return janela.winfo_id()
+
+
+# as janelas do painel ficam fora dos prints (o do jogo, que o painel le, e
+# qualquer outro): sem isso o painel, por cima da lista da direita, se le
+WDA_EXCLUDEFROMCAPTURE = 0x11
+_AVISOU_CAPTURA = [False]
+
+
+def fora_da_captura(hwnd):
+    """Tira a janela dos prints de tela. Windows antigo (ou erro): segue
+    sem isso, com um aviso so no registro."""
+    try:
+        if _definir_afinidade(hwnd, WDA_EXCLUDEFROMCAPTURE):
+            return True
+        erro = OSError("SetWindowDisplayAffinity nao disponivel")
+    except Exception as e:
+        erro = e
+    if not _AVISOU_CAPTURA[0]:
+        _AVISOU_CAPTURA[0] = True
+        falha("[Sobreposicao] tirar o painel dos prints", erro)
+    return False
 
 
 def deve_aparecer(jogo, area, frente, pid_frente, meu_pid, app_hwnd):
@@ -371,7 +405,7 @@ def aplicar_arvore_no_app(app, nome, nucleos, libertacao_aberta):
     estado = "VERDADEIRO" if libertacao_aberta else None
     mudou = app.gravar_arvore(nome, nucleos, estado=estado)
     if mudou and getattr(app, "usar_supabase", False):
-        app.salvar_supabase()
+        app.salvar_supabase()           # erro aqui sobe para quem chamou
     if mudou:
         app.status(f"{nome}: árvore do Despertar salva pela sobreposição.")
     return bool(mudou)
@@ -410,6 +444,9 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_arvore = None
         self._arvore_ignorada = None
         self._ultimo_print_arvore = None
+        self._arvore_falhas = 0          # leituras seguidas que nao confirmam a oferta
+        self._fora_da_arvore = False     # a ultima vez nao era a tela da arvore
+        self._vez_arvore = 0
         # Level Chaser e colecao lidos no jogo: {chave: valor a mostrar}
         self._lido = {}
         self._lido_antes = {}
@@ -422,6 +459,7 @@ class Sobreposicao(tk.Toplevel):
         self._desconhecido = 0           # vezes seguidas com icone nao reconhecido
         self.update_idletasks()
         self.hwnd = sem_roubar_foco(self)
+        fora_da_captura(self.hwnd)
         self.nome = self._personagem_inicial()
         self._agendado = self.after(50, self._acompanhar)
 
@@ -848,6 +886,8 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_arvore = None
         self._ultimo_print_arvore = None
         self._arvore_ignorada = None
+        self._arvore_falhas = 0
+        self._fora_da_arvore = False
 
     def ensinar_icone(self):
         """Guarda o icone do canto do jogo como o personagem do painel."""
@@ -897,13 +937,19 @@ class Sobreposicao(tk.Toplevel):
 
     def salvar_arvore(self):
         o = self._arvore
-        if o:
-            try:
-                aplicar_arvore_no_app(self.app, self.nome, o["nucleos"],
-                                      o["libertacao_aberta"])
-            except Exception as erro:
-                falha("[Sobreposicao] salvar a arvore", erro)
-            self._arvore_ignorada = o["chave"]
+        if not o:
+            return
+        try:
+            salvou = aplicar_arvore_no_app(self.app, self.nome, o["nucleos"],
+                                           o["libertacao_aberta"])
+        except Exception as erro:
+            falha("[Sobreposicao] salvar a arvore", erro)
+            salvou = False
+        if not salvou:
+            # a oferta continua (da para tentar de novo)
+            self.app.status("Não deu para salvar a árvore agora.")
+            return
+        self._arvore_ignorada = o["chave"]
         self._arvore = None
         self.after(150, self.desenhar)
 
@@ -915,40 +961,71 @@ class Sobreposicao(tk.Toplevel):
 
     def _conferir_arvore(self, area):
         """Print so da janela do jogo; le a arvore do Despertar se a tela
-        dela estiver aberta (nas outras, so o teste rapido)."""
+        dela estiver aberta. Nas outras telas so o teste barato dos 9
+        losangos (e so a cada 2 ciclos). Um erro aqui nao para as outras
+        leituras do ciclo."""
+        try:
+            self._ler_arvore_na_tela(area)
+        except Exception as erro:
+            falha("[Sobreposicao] arvore", erro)
+
+    def _ler_arvore_na_tela(self, area):
         if not self.prefs.get("ler_status", True) or self.prefs.get("recolhida"):
             return
         caixa = caixa_do_jogo(area)
         if caixa is None:
             return
+        if self._fora_da_arvore and self._arvore is None:
+            self._vez_arvore += 1
+            if self._vez_arvore % 2:
+                return                      # fora da arvore: a cada 3,2 s
         try:
             from PIL import ImageGrab
-            rgb = np_da_tela(ImageGrab.grab(bbox=caixa, all_screens=True))
+            img = ImageGrab.grab(bbox=caixa, all_screens=True)
         except Exception as erro:
             falha("[Sobreposicao] print da arvore", erro)
             return
-        assinatura = hash(rgb.tobytes())
-        if assinatura == self._ultimo_print_arvore:
-            leitura = anterior = self._ultima_arvore
+        import leitor_arvore
+        if not leitor_arvore.pode_ser_a_arvore(img):
+            self._fora_da_arvore = True
+            self._ultimo_print_arvore = None
+            leitura = None
+            self._ultima_arvore = None
+            anterior = None
         else:
-            self._ultimo_print_arvore = assinatura
-            import leitor_arvore
-            leitura = leitor_arvore.ler_arvore(rgb)
-            anterior, self._ultima_arvore = self._ultima_arvore, leitura
+            self._fora_da_arvore = False
+            self._vez_arvore = 0
+            rgb = np_da_tela(img)
+            assinatura = hash(rgb.tobytes())
+            if assinatura == self._ultimo_print_arvore:
+                leitura = anterior = self._ultima_arvore
+            else:
+                self._ultimo_print_arvore = assinatura
+                leitura = leitor_arvore.ler_arvore(rgb)
+                anterior, self._ultima_arvore = self._ultima_arvore, leitura
+        import arvore_despertar
+        chave = (None if leitura is None else
+                 (arvore_despertar.juntar(leitura["nucleos"]), leitura["libertacao_aberta"]))
+        if self._arvore is not None:
+            # histerese: a oferta mostrada so some com 2 leituras seguidas
+            # que nao a confirmam (o painel crescendo, um floco de neve)
+            if chave == self._arvore["chave"]:
+                self._arvore_falhas = 0
+            else:
+                self._arvore_falhas += 1
         if leitura is None or leitura != anterior:
             # fora da tela, leitura que nao vale ou que ainda nao se repetiu
-            if leitura is None and self._arvore is not None:
+            if self._arvore is not None and self._arvore_falhas >= 2:
                 self._arvore = None
                 self.desenhar()
             return
-        import arvore_despertar
-        chave = (arvore_despertar.juntar(leitura["nucleos"]), leitura["libertacao_aberta"])
         oferta = None if chave == self._arvore_ignorada else \
             comparar_arvore(leitura, self._dados())
         if oferta is not None:
             oferta["chave"] = chave
         if oferta != self._arvore:
             self._arvore = oferta
+            self._arvore_falhas = 0
             self.desenhar()
 
     def _conferir_status(self, area):
@@ -1045,6 +1122,7 @@ class Sobreposicao(tk.Toplevel):
             if janela is not None and hasattr(janela, "attributes"):
                 # os andares do Void: por cima do jogo, ao lado do painel
                 janela.attributes("-topmost", True)
+                fora_da_captura(_hwnd_de(janela))
                 janela.geometry(f"+{max(0, self.winfo_x() - 400)}+{self.winfo_y()}")
         except Exception as erro:
             falha("[Sobreposicao] marcar a dungeon", erro)
