@@ -358,6 +358,40 @@ def np_da_tela(img):
     return np.asarray(leitor_status.para_1080(img, (1920, 1080)).convert("RGB"))
 
 
+_DIAGNOSTICOS = [0]
+_DIAGNOSTICOS_MAX = 8
+
+
+def diagnosticar_arvore(rgb, tamanho_print, leitura):
+    """So texto no registro (nenhuma imagem): quando a leitura da arvore
+    falha ou tem apoio sem dados, grava o tamanho do print, o deslocamento,
+    as linhas que o OCR leu e o resultado de cada apoio. No maximo 8 vezes
+    por sessao."""
+    try:
+        if _DIAGNOSTICOS[0] >= _DIAGNOSTICOS_MAX:
+            return
+        nucleos = (leitura or {}).get("nucleos")
+        ruins = [i for i, n in enumerate(nucleos or [])
+                 if n and n.get("apoio") and (n.get("status") is None or n.get("cor") is None)]
+        if nucleos and not ruins:
+            return
+        _DIAGNOSTICOS[0] += 1
+        import leitor_arvore
+        import ocr_windows
+        from registro import registrar
+        linhas = ocr_windows.ler_linhas(leitor_arvore.recorte_da_lista(rgb)) or []
+        resumo = "; ".join(f"{i}:{n.get('status')}/{n.get('valor')}/{n.get('cor')}"
+                           for i, n in enumerate(nucleos or []) if n and n.get("apoio"))
+        registrar(f"[Diagnostico arvore] print={tamanho_print} "
+                  f"desloc={leitor_arvore.deslocamento(rgb)} "
+                  f"ocr_disponivel={ocr_windows.disponivel()} "
+                  f"sem_lista={bool((leitura or {}).get('sem_lista'))} "
+                  f"linhas={[round(y) for _t, y in linhas]} "
+                  f"texto={[t for t, _y in linhas]} apoios=[{resumo}]")
+    except Exception as erro:
+        falha("[Sobreposicao] diagnostico da arvore", erro)
+
+
 def juntar_com_o_app(lidos, atuais):
     """A arvore lida, sem apagar o que o app ja sabe: uma leitura que falta
     (cor coberta, linha sem certeza) nunca apaga dado. Cor None fica a do
@@ -1041,9 +1075,13 @@ class Sobreposicao(tk.Toplevel):
         self._arvore_ocupada = True
         self._ultimo_print_arvore = assinatura
 
+        tamanho_print = img.size
+
         def trabalho():
             import leitor_arvore
-            return leitor_arvore.ler_arvore(rgb)
+            leitura = leitor_arvore.ler_arvore(rgb)
+            diagnosticar_arvore(rgb, tamanho_print, leitura)
+            return leitura
 
         def ao_terminar(ok, leitura):
             self._arvore_ocupada = False
