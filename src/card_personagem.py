@@ -130,6 +130,8 @@ CORES_RARIDADE = {
     "lendario": "#a855f7",      # roxo
     "ancestral": "#ef4444",     # vermelho
 }
+# a Libertacao sai do LV1 (indice 4) na arvore do Despertar
+SAIDA_LIBERTACAO = 4
 # as 2 vistas do painel "Equipamentos Void" (as setas trocam)
 VISTAS_VOID = ["cartas", "propriedades"]
 TITULOS_VISTA = {"cartas": "CARTAS · PEDRAS",
@@ -749,7 +751,7 @@ class CardPersonagem:
         # bloco unico DESPERTAR · LIBERTACAO: titulo, mini-arvore (2 linhas
         # de 36), uma linha com o proximo passo. bloco_h (o bloco antigo)
         # fica so de referencia para as alturas
-        L["arvore_h"] = 72
+        L["arvore_h"] = 76          # bloco < os 2 antigos e <= 152 (testes)
         L["bloco_arvore_h"] = (10 + alt(12, "bold") + 4 + L["arvore_h"] + 4
                                + alt(11) + 10)
         L["blocos_fim_y"] = L["dung_fim_y"] + L["bloco_arvore_h"] + 12
@@ -1341,62 +1343,46 @@ class CardPersonagem:
 
     def _mini_arvore(self, x0, y0, largura, nucleos, personagem, anotada,
                      inexistente):
-        """Os 22 nucleos em miniatura, em zigue-zague: 1 linha por secao."""
-        # a Libertacao sai do P2 (indice 4, LV1) e desce, em zigue-zague para
-        # a direita: 4 + 8 passos cabem nos 12 passos do Despertar
-        passo = (largura - 16) / (arvore.TOTAL_DESPERTAR - 1)
-        altura_linha = 36
+        """Os 22 nucleos em miniatura, no desenho do jogo
+        (arvore.posicoes_na_caixa): o Despertar em arcos e a Libertacao
+        saindo do LV1 em diagonal."""
         dim_fill, dim_borda, dim_linha = "#1f1c33", "#35304f", "#2a2640"
-        saida_lib = 4
-        pontos = {}
-        for i in range(arvore.TOTAL_NUCLEOS):
-            n = arvore.NUCLEOS[i]
-            if i < arvore.TOTAL_DESPERTAR:
-                k, cy = i, y0 + altura_linha / 2
-            else:
-                if inexistente:
-                    continue
-                k, cy = saida_lib + (i - arvore.TOTAL_DESPERTAR), \
-                    y0 + altura_linha * 1.5
-            deslocamento = 0 if n["tipo"] == "principal" else (-6 if k % 2 else 6)
-            pontos[i] = (x0 + 8 + k * passo, cy + deslocamento)
+        r_principal, r_apoio = 6, 4
+        pontos = dict(enumerate(arvore.posicoes_na_caixa(
+            x0, y0, largura, self._layout()["arvore_h"], margem=r_principal + 1)))
+        ultimo = arvore.TOTAL_DESPERTAR if inexistente else arvore.TOTAL_NUCLEOS
         ligacoes = [(i, i + 1) for i in range(arvore.TOTAL_DESPERTAR - 1)]
         if not inexistente:
             ligacoes += [(i, i + 1) for i in range(arvore.TOTAL_DESPERTAR,
                                                     arvore.TOTAL_NUCLEOS - 1)]
-            ligacoes.append((saida_lib, arvore.TOTAL_DESPERTAR))
+            ligacoes.append((SAIDA_LIBERTACAO, arvore.TOTAL_DESPERTAR))
         for de, para in ligacoes:
             aberto = nucleos[de] is not None and nucleos[para] is not None
             self.create_line([*pontos[de], *pontos[para]],
                              fill="#6f688f" if aberto else dim_linha,
                              width=max(1, round(self.s)))
-        for secao, inicio, fim in (("despertar", 0, arvore.TOTAL_DESPERTAR),
-                                   ("libertacao", arvore.TOTAL_DESPERTAR,
-                                    arvore.TOTAL_NUCLEOS)):
-            if secao == "libertacao" and inexistente:
-                continue
-            for k, i in enumerate(range(inicio, fim)):
-                n = arvore.NUCLEOS[i]
-                pos = nucleos[i]
-                px, py = pontos[i]
-                r = 8 if n["tipo"] == "principal" else 5.5
-                losango = [px, py - r, px + r, py, px, py + r, px - r, py]
-                if pos is None:
-                    fill, borda = dim_fill, dim_borda
-                elif n["tipo"] == "principal":
-                    fill = borda = CORES["roxo_forte"]
-                elif anotada and pos.get("cor") in CORES_RARIDADE:
-                    fill = borda = CORES_RARIDADE[pos["cor"]]
-                else:
-                    fill, borda = CORES["painel"], CORES["fraco"]
-                self.create_polygon(losango, fill=fill, outline=borda,
-                                    width=max(1, round(1.5 * self.s)))
-                if (anotada and pos is not None and pos.get("status")):
-                    ideal = pos["status"] == arvore.perfeito(personagem, i)
-                    rd = 2.4
-                    self.create_oval(px - rd, py - rd, px + rd, py + rd,
-                                     fill="#ffffff" if ideal else "#fcd34d",
-                                     outline=CORES["fundo"], width=1)
+        for i in range(ultimo):
+            n = arvore.NUCLEOS[i]
+            pos = nucleos[i]
+            px, py = pontos[i]
+            r = r_principal if n["tipo"] == "principal" else r_apoio
+            losango = [px, py - r, px + r, py, px, py + r, px - r, py]
+            if pos is None:
+                fill, borda = dim_fill, dim_borda
+            elif n["tipo"] == "principal":
+                fill = borda = CORES["roxo_forte"]
+            elif anotada and pos.get("cor") in CORES_RARIDADE:
+                fill = borda = CORES_RARIDADE[pos["cor"]]
+            else:
+                fill, borda = CORES["painel"], CORES["fraco"]
+            self.create_polygon(losango, fill=fill, outline=borda,
+                                width=max(1, round(1.5 * self.s)))
+            if anotada and pos is not None and pos.get("status"):
+                ideal = pos["status"] == arvore.perfeito(personagem, i)
+                rd = 2.2
+                self.create_oval(px - rd, py - rd, px + rd, py + rd,
+                                 fill="#ffffff" if ideal else "#fcd34d",
+                                 outline=CORES["fundo"], width=1)
 
     # ------------------------------------------------------- equipamentos --
     def _desenhar_equipamentos(self):

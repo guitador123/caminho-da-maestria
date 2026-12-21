@@ -83,7 +83,9 @@ def texto_do_valor(indice, pos):
     """'Dano Crítico 26,83%' / 'Ataque Especial 800' de um apoio anotado."""
     info = arvore._info(arvore.NUCLEOS[indice]["lista"], pos["status"])
     numero = arvore._formatar_valor(pos["valor"]).replace(".", ",")
-    return f"{info[1]} {numero}{'%' if info and info[4] else ''}"
+    if info is None:              # (ler() ja descarta status de outra lista)
+        return f"{arvore.nome_status(pos['status'])} {numero}"
+    return f"{info[1]} {numero}{'%' if info[4] else ''}"
 
 
 class PaginaArvore(PaginaBase):
@@ -287,33 +289,26 @@ class PaginaArvore(PaginaBase):
 
     # ------------------------------------------------------------ arvore --
     def _posicoes(self, x0, y, util, lay):
-        """Centro de cada nucleo: Despertar numa linha (zigue-zague) e a
-        Libertacao na de baixo, saindo do LV1."""
-        margem = lay.f(60)
-        passo = (util - 2 * margem) / (arvore.TOTAL_DESPERTAR - 1)
-        linha_des, linha_lib = y + lay.f(105), y + lay.f(265)
-        sobe = lay.f(38)
-        pontos = {}
-        for i, n in enumerate(arvore.NUCLEOS):
-            if i < arvore.TOTAL_DESPERTAR:
-                k, cy = i, linha_des
-            else:
-                k, cy = SAIDA_LIBERTACAO + (i - arvore.TOTAL_DESPERTAR), linha_lib
-            if n["tipo"] == "apoio":
-                cy += -sobe if k % 2 else sobe
-            pontos[i] = (x0 + margem + k * passo, cy)
-        return pontos
+        """Centro de cada nucleo: o desenho do jogo
+        (arvore.posicoes_na_caixa) encaixado no painel."""
+        lado = lay.f(40)
+        return dict(enumerate(arvore.posicoes_na_caixa(
+            x0 + lado, y + lay.f(40), util - 2 * lado, lay.f(330),
+            margem=lay.f(26))))
 
     def _arvore(self, x0, y, util, lay):
-        alto = lay.f(340)
+        alto = lay.f(40) + lay.f(330) + lay.f(34)   # + os rotulos de baixo
         self._fotos["arvore"] = ImageTk.PhotoImage(_vidro(util, alto, lay.f(14), 190))
         self.create_image(x0, y, anchor="nw", image=self._fotos["arvore"])
+        pontos = self._posicoes(x0, y, util, lay)
         self._texto(x0 + lay.f(22), y + lay.f(16), "DESPERTAR", lay.f(12),
                     "#a78bfa", "bold")
-        self._texto(x0 + lay.f(22), y + lay.f(180), "LIBERTAÇÃO", lay.f(12),
-                    "#a78bfa", "bold")
+        # a Libertacao desce para a direita: o canto de baixo a esquerda
+        # fica livre para o titulo e o aviso
+        y_lib = pontos[arvore.TOTAL_DESPERTAR + 1][1]
+        self._texto(x0 + lay.f(22), y_lib, "LIBERTAÇÃO", lay.f(12),
+                    "#a78bfa", "bold", anchor="w")
         vista = self.vista()
-        pontos = self._posicoes(x0, y, util, lay)
         ligacoes = [(i, i + 1) for i in range(arvore.TOTAL_NUCLEOS - 1)
                     if i != arvore.TOTAL_DESPERTAR - 1]
         ligacoes.append((SAIDA_LIBERTACAO, arvore.TOTAL_DESPERTAR))
@@ -328,9 +323,8 @@ class PaginaArvore(PaginaBase):
             aviso = ("Este personagem não tem Libertação"
                      if self.estado == "INEXISTENTE"
                      else "Libertação ainda não feita")
-            cx = (pontos[arvore.TOTAL_DESPERTAR][0] + pontos[arvore.TOTAL_NUCLEOS - 1][0]) / 2
-            self._texto(cx, y + alto - lay.f(16), aviso, lay.f(13), "#f59e0b",
-                        "bold", anchor="s", tags=("aviso_libertacao",))
+            self._texto(x0 + lay.f(22), y_lib + lay.f(26), aviso, lay.f(13),
+                        "#f59e0b", "bold", anchor="w", tags=("aviso_libertacao",))
         return y + alto
 
     def _nucleo(self, indice, cx, cy, pos, lay):

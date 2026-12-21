@@ -640,7 +640,7 @@ class JanelaPersonagem(ctk.CTkToplevel):
         pet = getattr(self, "_pet", None)
         if pet is not None and pet.erro_atual():
             # tem pet, mas falta a temporada ou o nome: nao fecha
-            return
+            return False
         try:
             self._aplicar_ao_df()
             self.app._marcar_modificado()
@@ -651,18 +651,18 @@ class JanelaPersonagem(ctk.CTkToplevel):
                 self.app.salvar_supabase()
             else:
                 self.app.status(f"{self.nome}: alteracoes aplicadas.")
+            return True
         except Exception as erro:
             messagebox.showerror("Erro ao salvar", str(erro))
+            return False
 
     def _abrir_arvore(self):
-        """Fecha esta janela (como o Cancelar) e abre a pagina da arvore do
-        Despertar."""
+        """Salva o que foi mexido aqui (o mesmo do Salvar: nada se perde) e
+        abre a pagina da arvore do Despertar. Pet incompleto: fica aqui,
+        com o aviso, como no Salvar."""
         nome = self.nome
-        try:
-            self.destroy()
-        except tk.TclError:
-            pass
-        self.app.abrir_arvore(nome)
+        if self._salvar():
+            self.app.abrir_arvore(nome)
 
     def _focar(self):
         try:

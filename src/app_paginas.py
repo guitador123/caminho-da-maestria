@@ -179,6 +179,15 @@ class PaginasMixin:
             # nucleos=None: so o Estado (arvore ainda nao anotada)
             valores.update({arvore.COLUNA_ARVORE: arvore.juntar(nucleos),
                             **arvore.contadores(nucleos, estado_contas)})
+            # secao sem nenhuma cor anotada (a arvore ainda nao tem as
+            # cores): o Epicos+ antigo continua, para nao virar 0
+            for coluna, inicio, fim in (
+                    ("nucleos_epicos", 0, arvore.TOTAL_DESPERTAR),
+                    ("libertacao_epicos", arvore.TOTAL_DESPERTAR,
+                     arvore.TOTAL_NUCLEOS)):
+                if not any(p is not None and p.get("apoio") and p.get("cor")
+                           for p in nucleos[inicio:fim]):
+                    valores.pop(coluna, None)
         mudou = False
         for chave, valor in valores.items():
             coluna = _coluna_no_df(df, chave)

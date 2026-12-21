@@ -359,3 +359,38 @@ def de_contadores(nucleo, libertacao_nucleos):
         saida[i] = (_principal_aberto() if NUCLEOS[i]["tipo"] == "principal"
                     else _apoio_sem_dados())
     return saida
+
+
+# ------------------------------------------------------------- desenho --
+# Posicoes dos nucleos na tela do jogo (1920 de largura), na ordem do
+# caminho. Despertar: principais numa linha (y 250) e, entre dois
+# principais, 3 apoios em arco por cima (o 2o e o mais alto). Libertacao:
+# sai do LV1 em diagonal para baixo; principais alternando alto/baixo e os
+# apoios no meio da reta entre eles.
+_X_PRINCIPAIS = [190, 480, 765, 1048]
+_ARCO = [(85, 175), (147, 118), (207, 175)]
+_LIBERTACAO = [(617, 390), (687, 458), (760, 535), (836, 458), (902, 390),
+               (970, 458), (1045, 535), (1117, 458), (1187, 390)]
+
+
+def posicoes():
+    """As 22 posicoes (x, y) do jogo, na ordem de NUCLEOS."""
+    saida = []
+    for p, x in enumerate(_X_PRINCIPAIS):
+        saida.append((float(x), 250.0))
+        if p < 3:
+            saida += [(float(x + dx), float(y)) for dx, y in _ARCO]
+    saida += [(float(x), float(y)) for x, y in _LIBERTACAO]
+    return saida
+
+
+def posicoes_na_caixa(x0, y0, largura, altura, margem=0.0):
+    """As posicoes do jogo encaixadas (mesma escala em x e y, centradas) na
+    caixa; `margem` = folga nas bordas (o raio do maior losango)."""
+    pontos = posicoes()
+    xs, ys = [p[0] for p in pontos], [p[1] for p in pontos]
+    lx, ly = max(xs) - min(xs), max(ys) - min(ys)
+    escala = min((largura - 2 * margem) / lx, (altura - 2 * margem) / ly)
+    dx = x0 + (largura - lx * escala) / 2 - min(xs) * escala
+    dy = y0 + (altura - ly * escala) / 2 - min(ys) * escala
+    return [(dx + x * escala, dy + y * escala) for x, y in pontos]
