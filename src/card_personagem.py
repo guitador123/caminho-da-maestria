@@ -15,6 +15,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from opcoes import normalizar
+import arvore_despertar as arvore
 from registro import falha
 from dados_app import (pode_usar_void, CONTADORES_VOID,
                        abreviar_ataque, formatar_percentual, soma_no_milhar,
@@ -529,6 +530,21 @@ class CardPersonagem:
                                        self.x0 + x2 * self.s, self.y0 + y2 * self.s,
                                        **self._tag(kw))
 
+    def create_polygon(self, pontos, **kw):
+        coords = [self.x0 + v * self.s if k % 2 == 0 else self.y0 + v * self.s
+                  for k, v in enumerate(pontos)]
+        return self.canvas.create_polygon(*coords, **self._tag(kw))
+
+    def create_line(self, pontos, **kw):
+        coords = [self.x0 + v * self.s if k % 2 == 0 else self.y0 + v * self.s
+                  for k, v in enumerate(pontos)]
+        return self.canvas.create_line(*coords, **self._tag(kw))
+
+    def create_arc(self, x1, y1, x2, y2, **kw):
+        return self.canvas.create_arc(self.x0 + x1 * self.s, self.y0 + y1 * self.s,
+                                      self.x0 + x2 * self.s, self.y0 + y2 * self.s,
+                                      **self._tag(kw))
+
     def create_rectangle(self, x1, y1, x2, y2, **kw):
         return self.canvas.create_rectangle(self.x0 + x1 * self.s,
                                             self.y0 + y1 * self.s,
@@ -730,8 +746,13 @@ class CardPersonagem:
         L["bloco_h"] = 12 + alt(12, "bold") + 2 + alt(12, "bold") + 12
         L["bloco_titulo_y"] = 12
         L["bloco_texto_y"] = 12 + alt(12, "bold") + 2
-        L["blocos_fim_y"] = (L["dung_fim_y"] + L["bloco_h"] + 10
-                             + L["bloco_h"] + 12)
+        # bloco unico DESPERTAR · LIBERTACAO: titulo, mini-arvore (2 linhas
+        # de 36), uma linha com o proximo passo. bloco_h (o bloco antigo)
+        # fica so de referencia para as alturas
+        L["arvore_h"] = 72
+        L["bloco_arvore_h"] = (10 + alt(12, "bold") + 4 + L["arvore_h"] + 4
+                               + alt(11) + 10)
+        L["blocos_fim_y"] = L["dung_fim_y"] + L["bloco_arvore_h"] + 12
 
         # --- equipamentos ---
         L["eq_titulo_y"] = 10
@@ -1221,56 +1242,150 @@ class CardPersonagem:
 
     # ------------------------------------------------------------ blocos --
     def _desenhar_blocos(self):
+        """Bloco unico DESPERTAR · LIBERTACAO: mini-arvore, nota e proximo passo."""
         dados = self.dados
         lay = self._layout()
-
-        nucleo = _fracao(dados.get("nucleo"))
-        epicos = _fracao(dados.get("nucleos_epicos"))
-        y = lay["dung_fim_y"]
-        self._bloco(y, "DESPERTAR",
-                    f"N\u00facleos: {nucleo[0]}/{nucleo[1]} \u00b7 "
-                    f"\u00c9picos+: {epicos[0]}/{epicos[1]}",
-                    completo=(nucleo[1] > 0 and nucleo[0] >= nucleo[1] and
-                              epicos[1] > 0 and epicos[0] >= epicos[1]))
-        y += lay["bloco_h"] + 10
-
-        lib_nucleos = dados.get("libertacao_nucleos", 0)
-        lib_epicos = dados.get("libertacao_epicos", 0)
-        self._bloco(y, "LIBERTA\u00c7\u00c3O",
-                    f"N\u00facleos: {lib_nucleos}/{LIBERTA_NUCLEOS_MAX} \u00b7 "
-                    f"\u00c9picos+: {lib_epicos}/{LIBERTA_EPICOS_MAX}",
-                    completo=(lib_nucleos >= LIBERTA_NUCLEOS_MAX and
-                              lib_epicos >= LIBERTA_EPICOS_MAX))
-
-    def _bloco(self, y, titulo, texto, completo):
-        lay = self._layout()
-        if completo:
-            fundo, borda, cor = "#143d2a", "#1f7a4d", "#7ef0b0"
+        nome = dados.get("nome")
+        estado = (dados.get("libertacao") or "").strip().upper() or "FALSO"
+        texto = dados.get("arvore") or ""
+        anotada = arvore.anotada(texto)
+        inexistente = estado == "INEXISTENTE"
+        if anotada:
+            nucleos = arvore.ler(texto)
+            cont = arvore.contadores(nucleos, estado)
+            n_des = _fracao(cont["nucleo"])[0]
+            n_lib = cont["libertacao_nucleos"]
+            nota = arvore.nota(nucleos, nome, estado)
+            passo = arvore.proximo_passo(nucleos, nome, estado)
+            if estado != "VERDADEIRO":
+                nucleos = nucleos[:arvore.TOTAL_DESPERTAR] + [None] * 9
         else:
-            fundo, borda, cor = "#4a1028", "#8a1c3c", "#ff9ab5"
+            n_des = _fracao(dados.get("nucleo"))[0]
+            try:
+                n_lib = int(dados.get("libertacao_nucleos") or 0)
+            except (TypeError, ValueError):
+                n_lib = 0
+            nucleos = arvore.de_contadores(dados.get("nucleo"), n_lib)
+            nota = None
+            passo = "Anote a \u00e1rvore para ver o diagn\u00f3stico"
+        n_des = max(0, min(arvore.TOTAL_DESPERTAR, n_des))
+        n_lib = max(0, min(9, n_lib))
+
+        y = lay["dung_fim_y"]
+        h = lay["bloco_arvore_h"]
+        largura = LARGURA - MARGEM * 2
+        perfeita = nota == 100
         self.create_image(MARGEM, y, anchor="nw", image=self._img(
-            f"bloco_{titulo}", self._painel(fundo, LARGURA - MARGEM * 2,
-                                            lay["bloco_h"], borda=borda)))
-        self.create_text(MARGEM + 14, y + lay["bloco_titulo_y"],
-                         text="\u2691", font=self.f(12, "bold"),
-                         fill=cor, anchor="nw")
-        self.create_text(MARGEM + 34, y + lay["bloco_titulo_y"], text=titulo,
-                         font=self.f(12, "bold"), fill=cor, anchor="nw")
-        self.create_text(MARGEM + 14, y + lay["bloco_texto_y"], text=texto,
-                         font=self.f(12, "bold"), fill=CORES["texto"], anchor="nw")
+            "bloco_arvore", self._painel(
+                CORES["painel"], largura, h,
+                borda="#1f7a4d" if perfeita else CORES["painel_borda"])))
+
+        # titulo e contagem
+        completo = n_des >= arvore.TOTAL_DESPERTAR and (inexistente or n_lib >= 9)
+        cor_cont = "#7ef0b0" if completo else CORES["texto"]
+        self.create_text(MARGEM + 14, y + 10, text="DESPERTAR \u00b7 LIBERTA\u00c7\u00c3O",
+                         font=self.f(12, "bold"), fill=CORES["suave"], anchor="nw")
+        contagem = (f"{n_des}/{arvore.TOTAL_DESPERTAR}" if inexistente
+                    else f"{n_des}/{arvore.TOTAL_DESPERTAR} \u00b7 {n_lib}/9")
+        self.create_text(MARGEM + largura - 14, y + 10, text=contagem,
+                         font=self.f(12, "bold"), fill=cor_cont, anchor="ne")
+
+        # mini-arvore (a esquerda) e anel da nota (a direita)
+        topo = y + 10 + self._alt(12, "bold") + 4
+        largura_arvore = largura - 28 - 62
+        self._mini_arvore(MARGEM + 14, topo, largura_arvore, nucleos, nome,
+                          anotada, inexistente)
+        if nota is not None:
+            self._anel_nota(MARGEM + largura - 14 - 25, topo + lay["arvore_h"] / 2,
+                            25, nota)
+
+        # proximo passo, cortado com reticencias se nao couber
+        linha = passo
+        maximo = (largura - 28) * self.s
+        fonte = self._fonte_obj(self.f(11, "bold"))
+        while len(linha) > 1 and fonte.measure(linha) > maximo:
+            linha = linha[:-2].rstrip() + "\u2026" if linha.endswith("\u2026") \
+                else linha[:-1].rstrip() + "\u2026"
+        cor_passo = "#7ef0b0" if passo == "\u00c1rvore perfeita" else CORES["suave"]
+        self.create_text(MARGEM + 14, topo + lay["arvore_h"] + 4, text=linha,
+                         font=self.f(11, "bold"), fill=cor_passo, anchor="nw")
+
         if self.ao_despertar:
             # area clicavel do bloco inteiro (como a faixa do pet)
             tag = f"{self.tag}_despertar"
-            largura = LARGURA - MARGEM * 2
             area = Image.new("RGBA", (max(1, int(largura * self.s)),
-                                      max(1, int(lay["bloco_h"] * self.s))),
-                             (0, 0, 0, 0))
+                                      max(1, int(h * self.s))), (0, 0, 0, 0))
             self.create_image(MARGEM, y, anchor="nw", tags=(tag,),
-                              image=self._img(f"area_{titulo}", area))
+                              image=self._img("area_arvore", area))
             self.canvas.tag_bind(tag, "<Enter>",
                                  lambda e: self.canvas.configure(cursor="hand2"))
             self.canvas.tag_bind(tag, "<Button-1>",
                                  lambda e: self._clicar_despertar())
+
+    def _anel_nota(self, cx, cy, raio, nota):
+        """Anel com a nota em % (verde quando e 100)."""
+        cor = "#22c55e" if nota >= 100 else CORES["roxo_forte"]
+        espessura = max(2, round(5 * self.s))
+        r = raio - 3
+        self.create_oval(cx - r, cy - r, cx + r, cy + r, outline="#2f2b47",
+                         width=espessura)
+        if nota >= 100:
+            self.create_oval(cx - r, cy - r, cx + r, cy + r, outline=cor,
+                             width=espessura)
+        elif nota > 0:
+            self.create_arc(cx - r, cy - r, cx + r, cy + r, start=90,
+                            extent=-3.6 * nota, style="arc", outline=cor,
+                            width=espessura)
+        self.create_text(cx, cy, text=f"{nota}%", font=self.f(10, "bold"),
+                         fill=CORES["texto"], anchor="center")
+
+    def _mini_arvore(self, x0, y0, largura, nucleos, personagem, anotada,
+                     inexistente):
+        """Os 22 nucleos em miniatura, em zigue-zague: 1 linha por secao."""
+        passo = (largura - 16) / (arvore.TOTAL_DESPERTAR - 1)
+        altura_linha = 36
+        dim_fill, dim_borda, dim_linha = "#1f1c33", "#35304f", "#2a2640"
+        for secao, inicio, fim in (("despertar", 0, arvore.TOTAL_DESPERTAR),
+                                   ("libertacao", arvore.TOTAL_DESPERTAR,
+                                    arvore.TOTAL_NUCLEOS)):
+            if secao == "libertacao" and inexistente:
+                continue
+            cy = y0 + (altura_linha / 2 if secao == "despertar"
+                       else altura_linha * 1.5)
+            pontos = []
+            for k, i in enumerate(range(inicio, fim)):
+                n = arvore.NUCLEOS[i]
+                px = x0 + 8 + k * passo
+                py = cy if n["tipo"] == "principal" else cy + (-6 if k % 2 else 6)
+                pontos.append((px, py))
+            for k in range(len(pontos) - 1):
+                aberto = (nucleos[inicio + k] is not None
+                          and nucleos[inicio + k + 1] is not None)
+                self.create_line([*pontos[k], *pontos[k + 1]],
+                                 fill="#6f688f" if aberto else dim_linha,
+                                 width=max(1, round(self.s)))
+            for k, i in enumerate(range(inicio, fim)):
+                n = arvore.NUCLEOS[i]
+                pos = nucleos[i]
+                px, py = pontos[k]
+                r = 8 if n["tipo"] == "principal" else 5.5
+                losango = [px, py - r, px + r, py, px, py + r, px - r, py]
+                if pos is None:
+                    fill, borda = dim_fill, dim_borda
+                elif n["tipo"] == "principal":
+                    fill = borda = CORES["roxo_forte"]
+                elif anotada and pos.get("cor") in CORES_RARIDADE:
+                    fill = borda = CORES_RARIDADE[pos["cor"]]
+                else:
+                    fill, borda = CORES["painel"], CORES["fraco"]
+                self.create_polygon(losango, fill=fill, outline=borda,
+                                    width=max(1, round(1.5 * self.s)))
+                if (anotada and pos is not None and pos.get("status")):
+                    ideal = pos["status"] == arvore.perfeito(personagem, i)
+                    rd = 1.8
+                    self.create_oval(px - rd, py - rd, px + rd, py + rd,
+                                     fill="#ffffff" if ideal else "#fcd34d",
+                                     outline=CORES["fundo"], width=1)
 
     # ------------------------------------------------------- equipamentos --
     def _desenhar_equipamentos(self):
