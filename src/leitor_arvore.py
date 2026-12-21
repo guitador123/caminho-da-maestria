@@ -16,6 +16,8 @@ import colorsys
 import numpy as np
 
 import arvore_despertar
+import interpretar_lista
+import ocr_windows
 
 # ------------------------------------------------------ posicoes na tela --
 # arvore_despertar.posicoes() da o desenho do jogo (x certo, y a partir do
@@ -307,7 +309,21 @@ def cor_conferida(borda, icone):
     return borda if borda is not None and borda == icone else None
 
 
-def ler_arvore(rgb):
+CAIXA_DA_LISTA = (1460, 340, 1915, 1005)
+
+
+def recorte_da_lista(rgb):
+    """A PIL.Image do painel da lista (depois de alinhar o print)."""
+    from PIL import Image
+    x0, y0, x1, y1 = CAIXA_DA_LISTA
+    return Image.fromarray(np.asarray(alinhar(rgb))[y0:y1, x0:x1])
+
+
+def _sem_lista():
+    return {"nucleos": None, "sem_lista": True}
+
+
+def ler_arvore(rgb, linhas=None):
     """A arvore da tela: {"nucleos": 22 posicoes no formato de
     arvore_despertar.ler, "libertacao_aberta": bool}, ou None quando:
     - nao e a tela da arvore (a lista nem e lida: fica barato nas outras
@@ -318,11 +334,14 @@ def ler_arvore(rgb):
       apoios em separado): um nucleo ou uma linha coberta pelo mouse ou por
       um floco de neve. Tambem quando o valor lido de um principal nao e o
       daquele nucleo (a ordem nao casou).
+    `linhas`: [(texto, y em 1080 ou None, cor da fonte ou None), ...]. Sem
+    `linhas`, le pelo OCR do Windows. Lista vazia/ilegivel ou sem o
+    cabecalho: {"nucleos": None, "sem_lista": True}.
     Apoio cuja linha nao deu para ler com certeza: status/valor None, com
     a cor da borda (desbloqueado sem dados). A cor so vale se a borda e o
     icone da linha concordam (cor_conferida); senao None, e o nucleo
     continua aberto."""
-    rgb = alinhar(rgb)
+    rgb = np.asarray(alinhar(rgb))
     if not e_tela_da_arvore(rgb):
         return None
     nucleos = ler_nucleos(rgb)
@@ -330,23 +349,41 @@ def ler_arvore(rgb):
     abertos_a = [i for i, n in enumerate(nucleos) if n is not None and n["apoio"]]
     if not abertos_p and not abertos_a:
         return None
-    principais, apoios = leitor_lista_arvore._ler(rgb)
-    if len(principais) != len(abertos_p) or len(apoios) != len(abertos_a):
+    if linhas is None:
+        lidas = ocr_windows.ler_linhas(recorte_da_lista(rgb))
+        if not lidas:
+            return _sem_lista()
+        linhas = [(texto, y + CAIXA_DA_LISTA[1], None) for texto, y in lidas]
+    else:
+        linhas = list(linhas)
+    if not linhas:
+        return _sem_lista()
+    textos = [t for t, _y, _c in linhas]
+    achados = interpretar_lista.indices(textos)
+    if achados is None:
+        return _sem_lista()
+    ips, ias = achados
+    if len(ips) != len(abertos_p) or len(ias) != len(abertos_a):
         return None
-    for i, valor in zip(abertos_p, leitor_lista_arvore.valores_principais(principais)):
+    for i, idx in zip(abertos_p, ips):
+        valor = interpretar_lista.valor_principal(textos[idx])
         if valor is not None and valor != _valor_do_principal(i):
             return None
-    listas = [arvore_despertar.NUCLEOS[i]["lista"] for i in abertos_a]
-    lidos = leitor_lista_arvore.conferir_apoios(apoios, listas)
-    icones = leitor_lista_arvore.cores_dos_icones(rgb)
-    if len(icones) != len(abertos_a):
-        return None
     saida = [dict(n) if n is not None else None for n in nucleos]
-    for i, (status, valor), icone in zip(abertos_a, lidos, icones):
+    for i, idx in zip(abertos_a, ias):
+        texto, y, cor_fonte = linhas[idx]
+        status, valor = interpretar_lista.ler_apoio(
+            texto, arvore_despertar.NUCLEOS[i]["lista"])
         if status is None or valor is None:
             status = valor = None
+        if cor_fonte is not None:
+            cor_linha = cor_fonte
+        elif y is not None:
+            cor_linha = leitor_lista_arvore.cor_do_icone_na_altura(rgb, y)
+        else:
+            cor_linha = None
         saida[i] = {"apoio": True, "status": status, "valor": valor,
-                    "cor": cor_conferida(nucleos[i].get("cor"), icone)}
+                    "cor": cor_conferida(nucleos[i].get("cor"), cor_linha)}
     libertacao = any(n is not None
                      for n in saida[arvore_despertar.TOTAL_DESPERTAR:])
     return {"nucleos": saida, "libertacao_aberta": libertacao}

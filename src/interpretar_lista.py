@@ -26,6 +26,8 @@ def _sem_acento(texto):
 
 def _normalizar(texto):
     texto = _sem_acento(texto).lower()
+    # o OCR do Windows le "MP/AP" como "MPIAP"
+    texto = texto.replace("mpiap", "mp/ap")
     return " ".join(texto.split())
 
 
@@ -33,29 +35,38 @@ def _limpar_linha(linha):
     return str(linha).strip().lstrip(_BOLETIM + " \t").strip()
 
 
-def separar(linhas):
-    """As linhas de principal e as de apoio, pelos cabecalhos.
-
-    None se nao achar o cabecalho de principal.
-    """
+def indices(linhas):
+    """(indices das linhas de principal, indices das de apoio) em `linhas`,
+    pelos cabecalhos "[Nucleo Principal]" e "[Nucleo de Apoio]" (sem acento,
+    sem maiuscula; o OCR as vezes troca o "N" por outra letra, por isso so
+    "cleo principal"/"cleo de apoio"). None sem o cabecalho de principal."""
     normalizadas = [_normalizar(l) for l in linhas]
-    i_principal = None
-    i_apoio = None
+    i_principal = i_apoio = None
     for i, texto in enumerate(normalizadas):
-        if i_principal is None and "nucleo principal" in texto:
+        if i_principal is None and "cleo principal" in texto:
             i_principal = i
-        elif i_principal is not None and "nucleo de apoio" in texto:
+        elif i_principal is not None and "cleo de apoio" in texto:
             i_apoio = i
             break
     if i_principal is None:
         return None
     fim = i_apoio if i_apoio is not None else len(linhas)
-    principais = [l for l in linhas[i_principal + 1:fim] if str(l).strip()]
-    if i_apoio is None:
-        apoios = []
-    else:
-        apoios = [l for l in linhas[i_apoio + 1:] if str(l).strip()]
+    principais = [i for i in range(i_principal + 1, fim) if str(linhas[i]).strip()]
+    apoios = ([] if i_apoio is None else
+              [i for i in range(i_apoio + 1, len(linhas)) if str(linhas[i]).strip()])
     return principais, apoios
+
+
+def separar(linhas):
+    """As linhas de principal e as de apoio, pelos cabecalhos.
+
+    None se nao achar o cabecalho de principal.
+    """
+    achados = indices(linhas)
+    if achados is None:
+        return None
+    principais, apoios = achados
+    return [linhas[i] for i in principais], [linhas[i] for i in apoios]
 
 
 def valor_principal(linha):

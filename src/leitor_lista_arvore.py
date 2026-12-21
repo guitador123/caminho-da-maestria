@@ -154,7 +154,12 @@ def _classificar_icone(rgb):
 
 def cor_do_icone(rgb, k):
     """A raridade do icone da k-esima linha da grade, ou None."""
-    y0, x0 = topo(k) + DY_CENTRO_ICONE, X_CENTRO_ICONE
+    return cor_do_icone_na_altura(rgb, topo(k) + DY_CENTRO_ICONE)
+
+
+def cor_do_icone_na_altura(rgb, y_centro):
+    """A raridade do icone na altura y_centro (em px da tela 1080), ou None."""
+    y0, x0 = int(round(y_centro)), X_CENTRO_ICONE
     if y0 - R_ICONE < 0 or y0 + R_ICONE >= rgb.shape[0] or x0 + R_ICONE >= rgb.shape[1]:
         return None
     pts = np.array([rgb[y0 + dy, x0 + dx, :3] for dx, dy in _ICONE_OFFSETS], dtype=float)
