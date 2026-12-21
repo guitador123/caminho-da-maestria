@@ -475,6 +475,8 @@ class Sobreposicao(tk.Toplevel):
         self._vez_arvore = 0
         self._arvore_ocupada = False
         self._ia_tentada = False
+        self._leituras_arvore = []       # ultimas leituras para votar
+        self._sem_lista_seguidas = 0
         # Level Chaser e colecao lidos no jogo: {chave: valor a mostrar}
         self._lido = {}
         self._lido_antes = {}
@@ -1024,6 +1026,8 @@ class Sobreposicao(tk.Toplevel):
             self._ultimo_print_arvore = None
             self._ultima_arvore = None
             self._ia_tentada = False
+            self._leituras_arvore = []
+            self._sem_lista_seguidas = 0
             self._aplicar_arvore(None, None)
             return
         self._fora_da_arvore = False
@@ -1031,7 +1035,6 @@ class Sobreposicao(tk.Toplevel):
         rgb = np_da_tela(img)
         assinatura = hash(rgb.tobytes())
         if assinatura == self._ultimo_print_arvore:
-            self._aplicar_arvore(self._ultima_arvore, self._ultima_arvore)
             return
         if self._arvore_ocupada:
             return
@@ -1046,8 +1049,12 @@ class Sobreposicao(tk.Toplevel):
             self._arvore_ocupada = False
             if not ok:
                 return
-            if leitura is not None and leitura.get("sem_lista"):
-                if not self._ia_tentada and getattr(self.app, "supabase", None):
+            if leitura is None:
+                return
+            if leitura.get("sem_lista"):
+                self._sem_lista_seguidas += 1
+                if (self._sem_lista_seguidas >= 3 and not self._ia_tentada
+                        and getattr(self.app, "supabase", None)):
                     self._ia_tentada = True
                     self._arvore_ocupada = True
 
@@ -1075,11 +1082,17 @@ class Sobreposicao(tk.Toplevel):
                         self._arvore_ocupada = False
                         raise
                     return
-                self._ultima_arvore = None
-                self._aplicar_arvore(None, None)
                 return
-            anterior, self._ultima_arvore = self._ultima_arvore, leitura
-            self._aplicar_arvore(leitura, anterior)
+            import votacao_arvore
+            self._sem_lista_seguidas = 0
+            self._leituras_arvore.append(leitura)
+            self._leituras_arvore = self._leituras_arvore[-6:]
+            junta = votacao_arvore.juntar(self._leituras_arvore)
+            if junta is not None and (votacao_arvore.confirmada(junta)
+                                      or len(self._leituras_arvore) >= 6):
+                self._ultima_arvore = junta
+                self._aplicar_arvore(junta, junta)
+            return
 
         try:
             self.app._em_segundo_plano(trabalho, ao_terminar)
