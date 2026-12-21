@@ -33,6 +33,12 @@ etiqueta mostra o andar ("3F +10", comeca sempre em 3F). Botao direito troca
 o andar (3F -> 1F -> 2F); botao esquerdo marca ja com ele, sem a janela
 1F/2F/3F. Ja marcado, o botao direito troca o andar e corrige a soma.
 
+Arvore do Despertar (21/12): com a tela "Arvore de Talentos -> Despertar"
+aberta, o painel le os 22 nucleos (src/leitor_arvore.py) num print so da
+janela do jogo e, quando a leitura se repete e difere do app, oferece
+Salvar / Ignorar no personagem escolhido no painel. Nas outras telas so o
+teste rapido da arvore roda (a lista nao e lida).
+
 Fase 3 (11/12): o painel reconhece o personagem pelo icone do canto
 inferior esquerdo do jogo (src/identificar_personagem.py) e troca sozinho
 quando ele muda. Icone que ainda nao conhece: o painel oferece "Estou
@@ -300,6 +306,77 @@ def aplicar_no_app(app, nome, leitura):
     return True
 
 
+# ------------------------------------- arvore do Despertar na tela ----
+def caixa_do_jogo(jogo):
+    """A janela do jogo inteira na tela (a arvore ocupa a tela toda), so em
+    16:9 (como o Status). Outra proporcao: None."""
+    import leitor_status
+    if jogo is None or not leitor_status.eh_16_9(*jogo[2:]):
+        return None
+    gx, gy, gw, gh = jogo
+    return gx, gy, gx + gw, gy + gh
+
+
+def np_da_tela(img):
+    """O print da janela do jogo levado a 1920x1080, como array RGB."""
+    import numpy as np
+    import leitor_status
+    return np.asarray(leitor_status.para_1080(img, (1920, 1080)).convert("RGB"))
+
+
+def juntar_com_o_app(lidos, atuais):
+    """A arvore lida, sem apagar o que o app ja sabe: uma leitura que falta
+    (cor coberta, linha sem certeza) nunca apaga dado. Cor None fica a do
+    app; status/valor None ficam os do app quando a cor e a mesma (cor
+    nova = outro nucleo: fica sem dados). Cadeado e principal valem como
+    lidos. Devolve uma lista nova."""
+    saida = []
+    for lido, atual in zip(lidos, atuais):
+        if lido is None or not lido.get("apoio") or not (atual and atual.get("apoio")):
+            saida.append(dict(lido) if lido is not None else None)
+            continue
+        novo = dict(lido)
+        if novo.get("cor") is None and atual.get("cor"):
+            novo["cor"] = atual["cor"]
+        if (novo.get("status") is None and novo.get("valor") is None
+                and atual.get("status") and atual.get("valor") is not None
+                and novo.get("cor") == atual.get("cor")):
+            novo["status"], novo["valor"] = atual["status"], atual["valor"]
+        saida.append(novo)
+    return saida
+
+
+def comparar_arvore(leitura, dados):
+    """O que salvar a leitura muda no app: {"nucleos": a arvore a gravar,
+    "mudam": quantos nucleos mudam, "libertacao": o Estado vira "feita",
+    "libertacao_aberta"}. Nada muda: None."""
+    import arvore_despertar as arvore
+    dados = dados or {}
+    atuais = arvore.ler(dados.get("arvore"))
+    nucleos = juntar_com_o_app(leitura["nucleos"], atuais)
+    novos = arvore.juntar(nucleos).split("|")
+    antes = arvore.juntar(atuais).split("|")
+    mudam = sum(1 for a, b in zip(novos, antes) if a != b)
+    libertacao = bool(leitura["libertacao_aberta"]) and \
+        arvore.estado(dados.get("libertacao")) != "VERDADEIRO"
+    if not mudam and not libertacao:
+        return None
+    return {"nucleos": nucleos, "mudam": mudam, "libertacao": libertacao,
+            "libertacao_aberta": bool(leitura["libertacao_aberta"])}
+
+
+def aplicar_arvore_no_app(app, nome, nucleos, libertacao_aberta):
+    """Grava a arvore lida no personagem e salva (como o Status). O Estado
+    da Libertacao so vai para "VERDADEIRO" (nunca para FALSO)."""
+    estado = "VERDADEIRO" if libertacao_aberta else None
+    mudou = app.gravar_arvore(nome, nucleos, estado=estado)
+    if mudou and getattr(app, "usar_supabase", False):
+        app.salvar_supabase()
+    if mudou:
+        app.status(f"{nome}: árvore do Despertar salva pela sobreposição.")
+    return bool(mudou)
+
+
 # ------------------------------------------------------------- painel ----
 class Sobreposicao(tk.Toplevel):
     """O painel por cima do jogo."""
@@ -329,6 +406,10 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_leitura = None
         self._ignorada = None
         self._ultimo_recorte = None
+        self._arvore = None              # arvore lida na tela (a oferta)
+        self._ultima_arvore = None
+        self._arvore_ignorada = None
+        self._ultimo_print_arvore = None
         # Level Chaser e colecao lidos no jogo: {chave: valor a mostrar}
         self._lido = {}
         self._lido_antes = {}
@@ -488,6 +569,8 @@ class Sobreposicao(tk.Toplevel):
                 y = self._desenhar_valor(y, chave)
         if self._leitura:
             y = self._desenhar_leitura(y, dados)
+        if self._arvore:
+            y = self._desenhar_arvore(y)
         if self._previa:
             c.create_rectangle(6, y - 4, w - 6, y + 34, fill="#1c1636", outline=CORES["roxo"])
             self._texto(14, y, self._previa[0], 9, CORES["texto"], "bold")
@@ -754,9 +837,17 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_leitura = None
         self._ultimo_recorte = None
         self._leitura = None
+        self._esquecer_arvore()
         self.prefs["personagem"] = nome
         salvar_prefs(self.prefs)
         self.desenhar()
+
+    def _esquecer_arvore(self):
+        """Outro personagem no painel: le a arvore de novo para ele."""
+        self._arvore = None
+        self._ultima_arvore = None
+        self._ultimo_print_arvore = None
+        self._arvore_ignorada = None
 
     def ensinar_icone(self):
         """Guarda o icone do canto do jogo como o personagem do painel."""
@@ -780,6 +871,85 @@ class Sobreposicao(tk.Toplevel):
             self._ignorada = tuple(sorted(self._leitura.items()))
         self._leitura = None
         self.desenhar()
+
+    def _desenhar_arvore(self, y):
+        """O bloco "Despertar na tela" com Salvar / Ignorar."""
+        c = self.canvas
+        o = self._arvore
+        linhas = []
+        if o["mudam"]:
+            linhas.append(f"{o['mudam']} núcleo muda" if o["mudam"] == 1
+                          else f"{o['mudam']} núcleos mudam")
+        if o["libertacao"]:
+            linhas.append("Libertação: feita")
+        altura = 34 + len(linhas) * 18 + 40
+        c.create_rectangle(6, y, LARGURA - 6, y + altura, fill="#1c1636",
+                           outline=CORES["roxo"])
+        self._texto(14, y + 8, f"DESPERTAR NA TELA → {self.nome}", 9, CORES["roxo"], "bold")
+        yy = y + 30
+        for linha in linhas:
+            self._texto(14, yy, linha, 9, CORES["texto"], "bold")
+            yy += 18
+        self._botao(14, yy + 6, "Salvar", self.salvar_arvore, "salvar_arvore", 110)
+        c.itemconfigure(c.find_withtag("salvar_arvore")[0], fill="#1f7a4d")
+        self._botao(132, yy + 6, "Ignorar", self.ignorar_arvore, "ignorar_arvore", 90)
+        return y + altura + 8
+
+    def salvar_arvore(self):
+        o = self._arvore
+        if o:
+            try:
+                aplicar_arvore_no_app(self.app, self.nome, o["nucleos"],
+                                      o["libertacao_aberta"])
+            except Exception as erro:
+                falha("[Sobreposicao] salvar a arvore", erro)
+            self._arvore_ignorada = o["chave"]
+        self._arvore = None
+        self.after(150, self.desenhar)
+
+    def ignorar_arvore(self):
+        if self._arvore:
+            self._arvore_ignorada = self._arvore["chave"]
+        self._arvore = None
+        self.desenhar()
+
+    def _conferir_arvore(self, area):
+        """Print so da janela do jogo; le a arvore do Despertar se a tela
+        dela estiver aberta (nas outras, so o teste rapido)."""
+        if not self.prefs.get("ler_status", True) or self.prefs.get("recolhida"):
+            return
+        caixa = caixa_do_jogo(area)
+        if caixa is None:
+            return
+        try:
+            from PIL import ImageGrab
+            rgb = np_da_tela(ImageGrab.grab(bbox=caixa, all_screens=True))
+        except Exception as erro:
+            falha("[Sobreposicao] print da arvore", erro)
+            return
+        assinatura = hash(rgb.tobytes())
+        if assinatura == self._ultimo_print_arvore:
+            leitura = anterior = self._ultima_arvore
+        else:
+            self._ultimo_print_arvore = assinatura
+            import leitor_arvore
+            leitura = leitor_arvore.ler_arvore(rgb)
+            anterior, self._ultima_arvore = self._ultima_arvore, leitura
+        if leitura is None or leitura != anterior:
+            # fora da tela, leitura que nao vale ou que ainda nao se repetiu
+            if leitura is None and self._arvore is not None:
+                self._arvore = None
+                self.desenhar()
+            return
+        import arvore_despertar
+        chave = (arvore_despertar.juntar(leitura["nucleos"]), leitura["libertacao_aberta"])
+        oferta = None if chave == self._arvore_ignorada else \
+            comparar_arvore(leitura, self._dados())
+        if oferta is not None:
+            oferta["chave"] = chave
+        if oferta != self._arvore:
+            self._arvore = oferta
+            self.desenhar()
 
     def _conferir_status(self, area):
         """Fase 2: print so da area do painel Status; le se ele esta aberto."""
@@ -844,6 +1014,7 @@ class Sobreposicao(tk.Toplevel):
         self._ultima_leitura = None          # le de novo para o novo personagem
         self._ultimo_recorte = None
         self._leitura = None
+        self._esquecer_arvore()
         self.prefs["personagem"] = self.nome
         salvar_prefs(self.prefs)
         self.desenhar()
@@ -931,6 +1102,7 @@ class Sobreposicao(tk.Toplevel):
                 self._posicionar()
                 if self._ciclo % CICLOS_DO_STATUS == 0:
                     self._conferir_status(area)
+                    self._conferir_arvore(area)
                 if self._ciclo % CICLOS_DO_ICONE == 0:
                     self._conferir_personagem(area)
                     for chave in VALORES_DA_CONTA:

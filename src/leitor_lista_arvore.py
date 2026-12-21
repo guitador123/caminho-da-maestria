@@ -452,9 +452,15 @@ def ler_lista(rgb):
     150, 200): None. Sem lista: ([], []). Os valores dos apoios aqui NAO
     sao conferidos (status, formato, maximo): para salvar, use ler_apoios."""
     principais, apoios = _ler(rgb)
-    valores = [v if t and t.isdigit() and v in _VALORES_PRINCIPAIS else None
-               for t, v in principais]
-    return valores, [(nome, valor) for nome, _texto, valor in apoios]
+    return (valores_principais(principais),
+            [(nome, valor) for nome, _texto, valor in apoios])
+
+
+def valores_principais(principais):
+    """Os valores das linhas de principal ja lidas por _ler: None se nao
+    deu para ler ou se nao e 50, 75, 100, 150 ou 200."""
+    return [v if t and t.isdigit() and v in _VALORES_PRINCIPAIS else None
+            for t, v in principais]
 
 
 # como o jogo escreve o valor: percentual sempre com 2 casas ("2.00%")
@@ -468,8 +474,13 @@ def ler_apoios(rgb, listas_das_linhas):
     status None). Status sem certeza, valor ilegivel, fora de (0, maximo]
     ou fora do formato do status ("12.34%" nos percentuais, so digitos nos
     outros): (None, None)."""
+    return conferir_apoios(_ler(rgb)[1], listas_das_linhas)
+
+
+def conferir_apoios(apoios, listas_das_linhas):
+    """O mesmo que ler_apoios, com as linhas de apoio ja lidas por _ler."""
     saida = []
-    for k, (assinatura, texto, valor) in enumerate(_ler(rgb)[1]):
+    for k, (assinatura, texto, valor) in enumerate(apoios):
         lista = listas_das_linhas[k] if k < len(listas_das_linhas) else None
         status = classificar_status(assinatura, lista) if lista else None
         if status is None or valor is None:

@@ -210,3 +210,50 @@ def e_tela_da_arvore(rgb):
 # As linhas "[Nucleo Principal]" / "[Nucleo de Apoio]" (valor e nome do
 # status): em leitor_lista_arvore.py, para este arquivo nao crescer demais.
 from leitor_lista_arvore import classificar_status, ler_apoios, ler_lista  # noqa: E402,F401
+import leitor_lista_arvore  # noqa: E402
+
+
+# ------------------------------------------------- a arvore inteira --
+def _valor_do_principal(i):
+    """O "Ataque +N" do principal i, como numero."""
+    return int(arvore_despertar.NUCLEOS[i]["valor"].split("+")[1])
+
+
+def ler_arvore(rgb):
+    """A arvore da tela: {"nucleos": 22 posicoes no formato de
+    arvore_despertar.ler, "libertacao_aberta": bool}, ou None quando:
+    - nao e a tela da arvore (a lista nem e lida: fica barato nas outras
+      telas);
+    - nenhum nucleo aberto (pode ser outra aba; salvar "tudo travado"
+      apagaria a arvore do app);
+    - as linhas da lista nao batem com os nucleos abertos (principais e
+      apoios em separado): um nucleo ou uma linha coberta pelo mouse ou por
+      um floco de neve. Tambem quando o valor lido de um principal nao e o
+      daquele nucleo (a ordem nao casou).
+    Apoio cuja linha nao deu para ler com certeza: status/valor None, com
+    a cor da borda (desbloqueado sem dados)."""
+    rgb = np.asarray(rgb)
+    if not e_tela_da_arvore(rgb):
+        return None
+    nucleos = ler_nucleos(rgb)
+    abertos_p = [i for i, n in enumerate(nucleos) if n is not None and not n["apoio"]]
+    abertos_a = [i for i, n in enumerate(nucleos) if n is not None and n["apoio"]]
+    if not abertos_p and not abertos_a:
+        return None
+    principais, apoios = leitor_lista_arvore._ler(rgb)
+    if len(principais) != len(abertos_p) or len(apoios) != len(abertos_a):
+        return None
+    for i, valor in zip(abertos_p, leitor_lista_arvore.valores_principais(principais)):
+        if valor is not None and valor != _valor_do_principal(i):
+            return None
+    listas = [arvore_despertar.NUCLEOS[i]["lista"] for i in abertos_a]
+    lidos = leitor_lista_arvore.conferir_apoios(apoios, listas)
+    saida = [dict(n) if n is not None else None for n in nucleos]
+    for i, (status, valor) in zip(abertos_a, lidos):
+        if status is None or valor is None:
+            status = valor = None
+        saida[i] = {"apoio": True, "status": status, "valor": valor,
+                    "cor": nucleos[i].get("cor")}
+    libertacao = any(n is not None
+                     for n in saida[arvore_despertar.TOTAL_DESPERTAR:])
+    return {"nucleos": saida, "libertacao_aberta": libertacao}
