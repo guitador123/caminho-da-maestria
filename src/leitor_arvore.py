@@ -323,6 +323,25 @@ def _sem_lista():
     return {"nucleos": None, "sem_lista": True}
 
 
+def _reler_linha(rgb, y, lista):
+    """Rele uma linha de apoio sozinha, ampliada 3x e 4x; (status, valor)
+    da primeira que der certo, senao (None, None)."""
+    from PIL import Image
+    x0, _y0, x1, _y1 = CAIXA_DA_LISTA
+    topo = int(round(y)) - 14
+    if topo < 0:
+        return None, None
+    linha = Image.fromarray(np.asarray(rgb)[topo:topo + 28, x0:x1])
+    for fator in (1.5, 2.0):            # ler_linhas ainda amplia 2x
+        maior = linha.resize((int(linha.width * fator), int(linha.height * fator)),
+                             Image.LANCZOS)
+        for texto, _y in ocr_windows.ler_linhas(maior) or []:
+            status, valor = interpretar_lista.ler_apoio(texto, lista)
+            if status is not None and valor is not None:
+                return status, valor
+    return None, None
+
+
 def ler_arvore(rgb, linhas=None):
     """A arvore da tela: {"nucleos": 22 posicoes no formato de
     arvore_despertar.ler, "libertacao_aberta": bool}, ou None quando:
@@ -349,6 +368,7 @@ def ler_arvore(rgb, linhas=None):
     abertos_a = [i for i, n in enumerate(nucleos) if n is not None and n["apoio"]]
     if not abertos_p and not abertos_a:
         return None
+    do_ocr = linhas is None
     if linhas is None:
         lidas = ocr_windows.ler_linhas(recorte_da_lista(rgb))
         if not lidas:
@@ -374,6 +394,10 @@ def ler_arvore(rgb, linhas=None):
         texto, y, cor_fonte = linhas[idx]
         status, valor = interpretar_lista.ler_apoio(
             texto, arvore_despertar.NUCLEOS[i]["lista"])
+        if (status is None or valor is None) and do_ocr and y is not None:
+            # o OCR as vezes gruda digitos em 2x ("20.71%" lido "20.n%"):
+            # rele so essa linha com mais ampliacao
+            status, valor = _reler_linha(rgb, y, arvore_despertar.NUCLEOS[i]["lista"])
         if status is None or valor is None:
             status = valor = None
         if cor_fonte is not None:
