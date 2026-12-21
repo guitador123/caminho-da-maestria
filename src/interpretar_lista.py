@@ -87,11 +87,15 @@ def valor_principal(linha):
     return valor if valor in _VALORES_PRINCIPAIS else None
 
 
+# como o jogo escreve na lista da direita, quando difere do nome da escolha
+_NOMES_NA_LISTA = {
+    "dano_costas": [_ALIAS_DANO_COSTAS],
+    "chance_critico": ["Acerto Crítico"],       # visto em 21/12
+}
+
+
 def _formas_do_status(chave, nome):
-    formas = [_normalizar(nome)]
-    if chave == "dano_costas":
-        formas.append(_normalizar(_ALIAS_DANO_COSTAS))
-    return formas
+    return [_normalizar(nome)] + [_normalizar(n) for n in _NOMES_NA_LISTA.get(chave, [])]
 
 
 def _separar_nome_valor(linha):
@@ -145,10 +149,19 @@ def ler_apoio(linha, lista):
     if valor is None:
         return None, None
     candidatos = []
-    for chave, nome_status, _minimo, maximo, eh_percentual in arvore_despertar.LISTAS[lista]:
+    descartado = 0.0     # o nome mais parecido entre os recusados pelo minimo
+    for chave, nome_status, minimo, maximo, eh_percentual in arvore_despertar.LISTAS[lista]:
         if bool(eh_percentual) != percentual:
             continue
         if not (0 < valor <= maximo):
+            continue
+        # o minimo da lista nao e garantido (o jogo mostra 0,68% numa faixa
+        # 1,02 ~ 3,00), mas menos da metade dele nao e daquele status:
+        # "Acerto Critico + 1.64%" nao pode virar Dano Critico (10,17 ~ 27)
+        if valor < minimo * 0.5:
+            descartado = max(descartado, max(
+                difflib.SequenceMatcher(None, nome_norm, f).ratio()
+                for f in _formas_do_status(chave, nome_status)))
             continue
         formas = _formas_do_status(chave, nome_status)
         semelhanca = max(
@@ -160,6 +173,9 @@ def ler_apoio(linha, lista):
         return None, None
     candidatos.sort(key=lambda c: c[0], reverse=True)
     melhor, chave, formas = candidatos[0]
+    if descartado >= melhor:
+        # o texto fala de um status cujo valor nao cabe: sem certeza
+        return None, None
     segundo = candidatos[1][0] if len(candidatos) > 1 else 0.0
     if melhor >= _SIMILARIDADE_MIN and melhor - segundo >= _MARGEM_MIN:
         return chave, valor
