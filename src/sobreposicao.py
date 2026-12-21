@@ -473,6 +473,8 @@ class Sobreposicao(tk.Toplevel):
         self._arvore_falhas = 0          # leituras seguidas que nao confirmam a oferta
         self._fora_da_arvore = False     # a ultima vez nao era a tela da arvore
         self._vez_arvore = 0
+        self._arvore_ocupada = False
+        self._ia_tentada = False
         # Level Chaser e colecao lidos no jogo: {chave: valor a mostrar}
         self._lido = {}
         self._lido_antes = {}
@@ -1020,20 +1022,74 @@ class Sobreposicao(tk.Toplevel):
         if not leitor_arvore.pode_ser_a_arvore(img):
             self._fora_da_arvore = True
             self._ultimo_print_arvore = None
-            leitura = None
             self._ultima_arvore = None
-            anterior = None
-        else:
-            self._fora_da_arvore = False
-            self._vez_arvore = 0
-            rgb = np_da_tela(img)
-            assinatura = hash(rgb.tobytes())
-            if assinatura == self._ultimo_print_arvore:
-                leitura = anterior = self._ultima_arvore
-            else:
-                self._ultimo_print_arvore = assinatura
-                leitura = leitor_arvore.ler_arvore(rgb)
-                anterior, self._ultima_arvore = self._ultima_arvore, leitura
+            self._ia_tentada = False
+            self._aplicar_arvore(None, None)
+            return
+        self._fora_da_arvore = False
+        self._vez_arvore = 0
+        rgb = np_da_tela(img)
+        assinatura = hash(rgb.tobytes())
+        if assinatura == self._ultimo_print_arvore:
+            self._aplicar_arvore(self._ultima_arvore, self._ultima_arvore)
+            return
+        if self._arvore_ocupada:
+            return
+        self._arvore_ocupada = True
+        self._ultimo_print_arvore = assinatura
+
+        def trabalho():
+            import leitor_arvore
+            return leitor_arvore.ler_arvore(rgb)
+
+        def ao_terminar(ok, leitura):
+            self._arvore_ocupada = False
+            if not ok:
+                return
+            if leitura is not None and leitura.get("sem_lista"):
+                if not self._ia_tentada and getattr(self.app, "supabase", None):
+                    self._ia_tentada = True
+                    self._arvore_ocupada = True
+
+                    def trabalho_ia():
+                        import leitor_arvore, leitor_ia
+                        linhas = leitor_ia.ler_lista_ia(
+                            self.app.supabase, leitor_arvore.recorte_da_lista(rgb))
+                        if linhas is None:
+                            return None
+                        return leitor_arvore.ler_arvore(rgb, linhas=linhas)
+
+                    def ao_terminar_ia(ok2, leitura2):
+                        self._arvore_ocupada = False
+                        if not ok2:
+                            return
+                        if leitura2 is not None and leitura2.get("sem_lista"):
+                            leitura2 = None
+                        self._ultima_arvore = leitura2
+                        # a IA ja confirmou: nao precisa repetir
+                        self._aplicar_arvore(leitura2, leitura2)
+
+                    try:
+                        self.app._em_segundo_plano(trabalho_ia, ao_terminar_ia)
+                    except Exception:
+                        self._arvore_ocupada = False
+                        raise
+                    return
+                self._ultima_arvore = None
+                self._aplicar_arvore(None, None)
+                return
+            anterior, self._ultima_arvore = self._ultima_arvore, leitura
+            self._aplicar_arvore(leitura, anterior)
+
+        try:
+            self.app._em_segundo_plano(trabalho, ao_terminar)
+        except Exception:
+            self._arvore_ocupada = False
+            raise
+
+    def _aplicar_arvore(self, leitura, anterior):
+        if leitura is not None and leitura.get("sem_lista"):
+            leitura = None
         import arvore_despertar
         chave = (None if leitura is None else
                  (arvore_despertar.juntar(leitura["nucleos"]), leitura["libertacao_aberta"]))
@@ -1050,8 +1106,8 @@ class Sobreposicao(tk.Toplevel):
                 self._arvore = None
                 self.desenhar()
             return
-        oferta = None if chave == self._arvore_ignorada else \
-            comparar_arvore(leitura, self._dados())
+        oferta = (None if chave == self._arvore_ignorada
+                  else comparar_arvore(leitura, self._dados()))
         if oferta is not None:
             oferta["chave"] = chave
         if oferta != self._arvore:
