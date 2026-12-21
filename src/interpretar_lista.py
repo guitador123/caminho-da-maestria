@@ -1,0 +1,146 @@
+"""Interpretador das linhas da lista da arvore (OCR ou IA).
+
+Modulo puro: recebe as linhas de texto da coluna da direita e devolve
+os valores dos principais e (status, valor) de cada apoio, sem Tk nem banco.
+"""
+import difflib
+import re
+import unicodedata
+
+import arvore_despertar
+
+_VALORES_PRINCIPAIS = {50, 75, 100, 150, 200}
+_SIMILARIDADE_MIN = 0.6
+_MARGEM_MIN = 0.1
+_ALIAS_DANO_COSTAS = "Ataques pelas costas aumentam em"
+_FORMATO_PERCENTUAL = re.compile(r"^\d{1,2}\.\d{2}$")
+_FORMATO_INTEIRO = re.compile(r"^\d+$")
+_AUMENTAM_EM = re.compile(r"\s+aumentam\s+em\s+", re.IGNORECASE)
+_BOLETIM = "•·*-–—>»◦"
+
+
+def _sem_acento(texto):
+    decomposto = unicodedata.normalize("NFKD", str(texto))
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
+
+
+def _normalizar(texto):
+    texto = _sem_acento(texto).lower()
+    return " ".join(texto.split())
+
+
+def _limpar_linha(linha):
+    return str(linha).strip().lstrip(_BOLETIM + " \t").strip()
+
+
+def separar(linhas):
+    """As linhas de principal e as de apoio, pelos cabecalhos.
+
+    None se nao achar o cabecalho de principal.
+    """
+    normalizadas = [_normalizar(l) for l in linhas]
+    i_principal = None
+    i_apoio = None
+    for i, texto in enumerate(normalizadas):
+        if i_principal is None and "nucleo principal" in texto:
+            i_principal = i
+        elif i_principal is not None and "nucleo de apoio" in texto:
+            i_apoio = i
+            break
+    if i_principal is None:
+        return None
+    fim = i_apoio if i_apoio is not None else len(linhas)
+    principais = [l for l in linhas[i_principal + 1:fim] if str(l).strip()]
+    if i_apoio is None:
+        apoios = []
+    else:
+        apoios = [l for l in linhas[i_apoio + 1:] if str(l).strip()]
+    return principais, apoios
+
+
+def valor_principal(linha):
+    """O valor de um principal ("Ataque + 50" -> 50); so 50, 75, 100, 150, 200."""
+    texto = _limpar_linha(linha)
+    m = re.search(r"\+\s*(\d+)\s*$", texto)
+    if not m:
+        return None
+    valor = int(m.group(1))
+    return valor if valor in _VALORES_PRINCIPAIS else None
+
+
+def _formas_do_status(chave, nome):
+    formas = [_normalizar(nome)]
+    if chave == "dano_costas":
+        formas.append(_normalizar(_ALIAS_DANO_COSTAS))
+    return formas
+
+
+def _separar_nome_valor(linha):
+    texto = _limpar_linha(linha)
+    m = _AUMENTAM_EM.search(texto)
+    if m:
+        return texto[:m.start()].strip(), texto[m.end():].strip()
+    if "+" in texto:
+        nome, valor = texto.rsplit("+", 1)
+        return nome.strip(), valor.strip()
+    return None, None
+
+
+def _ler_valor(texto):
+    """(valor, percentual) ou (None, None)."""
+    texto = texto.strip()
+    percentual = texto.endswith("%")
+    if percentual:
+        texto = texto[:-1].strip()
+    texto = texto.replace(",", ".")
+    if percentual and _FORMATO_INTEIRO.match(texto) and len(texto) in (3, 4):
+        texto = texto[:-2] + "." + texto[-2:]
+    if percentual:
+        if not _FORMATO_PERCENTUAL.match(texto):
+            return None, None
+    elif not _FORMATO_INTEIRO.match(texto):
+        return None, None
+    valor = float(texto)
+    if not 0 < valor:
+        return None, None
+    return valor, percentual
+
+
+def ler_apoio(linha, lista):
+    """(chave do status, valor) da linha de apoio na lista ("A", "B" ou "C").
+
+    Sem certeza (nome ou valor): (None, None).
+    """
+    if lista not in arvore_despertar.LISTAS:
+        return None, None
+    nome, texto_valor = _separar_nome_valor(linha)
+    if nome is None or texto_valor is None:
+        return None, None
+    nome_norm = _normalizar(nome)
+    if not nome_norm:
+        return None, None
+    valor, percentual = _ler_valor(texto_valor)
+    if valor is None:
+        return None, None
+    candidatos = []
+    for chave, nome_status, _minimo, maximo, eh_percentual in arvore_despertar.LISTAS[lista]:
+        if bool(eh_percentual) != percentual:
+            continue
+        if not (0 < valor <= maximo):
+            continue
+        formas = _formas_do_status(chave, nome_status)
+        semelhanca = max(
+            difflib.SequenceMatcher(None, nome_norm, forma).ratio()
+            for forma in formas
+        )
+        candidatos.append((semelhanca, chave, formas))
+    if not candidatos:
+        return None, None
+    candidatos.sort(key=lambda c: c[0], reverse=True)
+    melhor, chave, formas = candidatos[0]
+    segundo = candidatos[1][0] if len(candidatos) > 1 else 0.0
+    if melhor >= _SIMILARIDADE_MIN and melhor - segundo >= _MARGEM_MIN:
+        return chave, valor
+    if len(candidatos) == 1 and any(f.startswith(nome_norm) for f in formas):
+        return chave, valor
+    return None, None
