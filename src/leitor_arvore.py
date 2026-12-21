@@ -79,7 +79,7 @@ def _faixa(r, perto, longe, eixo_min=None, eixo_max=None):
 # Nos prints: principal aberto >= 63, fechado <= 11; apoio aberto >= 30,
 # fechado <= 12.
 _MIOLO = {"principal": 18, "apoio": 9}
-_COR_MINIMA_ABERTO = {"principal": 32, "apoio": 20}
+_COR_MINIMA_ABERTO = {"principal": 20, "apoio": 20}   # o Ai tem LV1/LV3 quase pretos: 30,6
 
 
 def _aberto(rgb, i, x, y):
