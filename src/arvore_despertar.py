@@ -142,7 +142,7 @@ def _ler_apoio(campo, lista):
     valor = _numero(valor_txt)
     if info is None or valor is None or cor not in NOMES_RARIDADES:
         return _apoio_sem_dados()
-    if not (info[2] <= valor <= info[3]):
+    if not (0 < valor <= info[3]):
         return _apoio_sem_dados()
     return {"apoio": True, "status": status, "valor": valor, "cor": cor}
 
@@ -246,7 +246,7 @@ def _numero_para_validar(valor):
 
 
 def _fmt_limite(x):
-    return f"{x:.2f}".replace(".", ",") if isinstance(x, float) and x != int(x) else str(int(x))
+    return f"{x:.2f}".replace(".", ",") if isinstance(x, float) else str(int(x))
 
 
 def validar_apoio(indice, status, valor, cor):
@@ -262,10 +262,12 @@ def validar_apoio(indice, status, valor, cor):
     v = _numero_para_validar(valor)
     if v is None:
         return "Digite o valor."
-    _, nome, mini, maxi, perc = info
-    if not (mini <= v <= maxi):
+    _, nome, _mini, maxi, perc = info
+    if v <= 0:
+        return "Escreva um valor maior que 0."
+    if v > maxi:
         suf = "%" if perc else ""
-        return f"{nome}: o valor vai de {_fmt_limite(mini)}{suf} a {_fmt_limite(maxi)}{suf}."
+        return f"O valor de {nome} vai até {_fmt_limite(maxi)}{suf}."
     if cor not in NOMES_RARIDADES:
         return "Escolha a cor do núcleo."
     return None

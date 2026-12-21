@@ -289,8 +289,7 @@ class JanelaNucleo(ctk.CTkToplevel):
         faixa = ""
         if info:
             suf = "%" if info[4] else ""
-            faixa = (f"{arvore._fmt_limite(info[2])}{suf} ~ "
-                     f"{arvore._fmt_limite(info[3])}{suf}")
+            faixa = f"até {arvore._fmt_limite(info[3])}{suf}"
         try:
             self.ideal.configure(text=texto)
             self.faixa.configure(text=faixa)
