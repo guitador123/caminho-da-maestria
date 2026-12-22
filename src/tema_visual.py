@@ -235,11 +235,30 @@ def _gradiente(base):
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
 
 
+# a arte pronta por tamanho: cada troca de guia gerava o fundo de novo
+# (abrir, redimensionar, gradiente e desfoque). Quem usa nao altera a
+# imagem devolvida (so cola ou converte, o que cria outra).
+_CACHE_ARTE = {}
+LIMITE_CACHE_ARTE = 4
+
+
 def render_arte(caminho_fundo, largura, altura):
     """Somente a arte de fundo (ja graduada em roxo) — usada como fundo FIXO."""
+    try:
+        marca = os.path.getmtime(caminho_fundo)
+    except OSError:
+        marca = None
+    chave = (caminho_fundo, marca, int(largura), int(altura))
+    pronta = _CACHE_ARTE.get(chave)
+    if pronta is not None:
+        return pronta
     img = _arte(caminho_fundo, largura, altura)
     img = _gradiente(img)
-    return img.filter(ImageFilter.GaussianBlur(1.8))
+    pronta = img.filter(ImageFilter.GaussianBlur(1.8))
+    if len(_CACHE_ARTE) >= LIMITE_CACHE_ARTE:
+        _CACHE_ARTE.pop(next(iter(_CACHE_ARTE)))
+    _CACHE_ARTE[chave] = pronta
+    return pronta
 
 
 def render_paineis(largura, altura, lay):
