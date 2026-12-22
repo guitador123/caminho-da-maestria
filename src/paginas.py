@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-As GUIAS do app (Maestria, Guilda, Evolucao) e as paginas que nao sao a
+As GUIAS do app (Maestria, Guilda, Ranking, Evolucao, Sugestao) e as paginas que nao sao a
 tela principal.
 
   - BarraAbas: a "pilula de vidro" centralizada no topo (trilho
@@ -37,6 +37,7 @@ ABAS = [
     ("guilda", "Guilda"),
     ("ranking", "Ranking"),
     ("evolucao", "Evolução"),
+    ("sugestao", "Sugestão"),
 ]
 
 ROXO = (139, 92, 246)

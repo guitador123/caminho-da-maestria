@@ -16,6 +16,7 @@ from paginas import (BarraAbas, PaginaConta, PaginaEvolucao, PaginaGuilda,
                      PaginaRanking)
 from pagina_comparar import PaginaComparar
 from pagina_arvore import PaginaArvore
+from pagina_sugestao import PaginaSugestao
 from registro import falha
 
 
@@ -67,7 +68,8 @@ class PaginasMixin:
             classe = {"guilda": PaginaGuilda, "evolucao": PaginaEvolucao,
                       "conta": PaginaConta, "ranking": PaginaRanking,
                       "comparar": PaginaComparar,
-                      "arvore": PaginaArvore}[chave]
+                      "arvore": PaginaArvore,
+                      "sugestao": PaginaSugestao}[chave]
             pagina = classe(self)
             self._paginas[chave] = pagina
         return pagina
