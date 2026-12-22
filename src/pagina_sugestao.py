@@ -1,9 +1,11 @@
 """
 A guia "Sugestao" (item 35), lado do player: mandar uma sugestao ou um bug
-(ate 3 prints) e acompanhar "Minhas sugestoes". As chamadas ao banco e o
-preparo dos prints ficam em sugestoes.py.
+(ate 3 prints) e acompanhar "Minhas sugestoes". A conta admin ve embaixo a
+caixa de entrada (caixa_sugestoes.py). As chamadas ao banco e o preparo dos
+prints ficam em sugestoes.py.
 
-Tudo e desenhado no canvas; a unica caixa de verdade e o tk.Text. Como uma
+Tudo e desenhado no canvas; a unica caixa de verdade do player e o tk.Text.
+Como uma
 janela embutida no canvas fica SEMPRE por cima dos desenhos, ela e escondida
 quando a rolagem a levaria para cima da barra de guias.
 """
@@ -18,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageGrab, ImageTk
 
 import sugestoes
 import tema_visual as tv
+from caixa_sugestoes import CaixaDeEntradaMixin
 from paginas import (LILAS, ROXO, TEXTO_INATIVO, TOPO_ABAS, PaginaBase,
                      _pilula, _vidro)
 from registro import falha
@@ -90,8 +93,9 @@ def _data_curta(iso):
         return ""
 
 
-class PaginaSugestao(PaginaBase):
-    """Formulario de envio em cima; "Minhas sugestoes" embaixo."""
+class PaginaSugestao(CaixaDeEntradaMixin, PaginaBase):
+    """Formulario de envio em cima; "Minhas sugestoes" embaixo (e, para o
+    admin, a caixa de entrada)."""
 
     CHAVE = "sugestao"
 
@@ -101,7 +105,7 @@ class PaginaSugestao(PaginaBase):
         self.prints = []              # JPEG ja preparados
         self.minhas_lista = None      # None = carregando
         self.aviso = ""
-        self.admin = False            # a caixa de entrada usa (depois)
+        self.admin = False            # mostra a caixa de entrada
         self.enviando = False
         self.erro_lista = ""
         self._aviso_erro = False
@@ -120,6 +124,7 @@ class PaginaSugestao(PaginaBase):
             insertbackground=tv.CORES["entrada_texto"], padx=10, pady=8)
         self.caixa_texto.bind("<<Modified>>", self._ao_digitar)
         self.caixa_texto.bind("<MouseWheel>", self._roda_na_caixa)
+        self._iniciar_caixa()
 
     # ------------------------------------------------------------ dados
     def mostrar(self):
@@ -152,10 +157,13 @@ class PaginaSugestao(PaginaBase):
             admin, vistas = None, False
             try:
                 admin = sugestoes.sou_admin(sb)
+            except Exception as erro:
+                falha("[Sugestao] conferir admin", erro)
+            try:
                 sugestoes.marcar_vistas(sb)
                 vistas = True
             except Exception as erro:
-                falha("[Sugestao] conferir admin/marcar vistas", erro)
+                falha("[Sugestao] marcar vistas", erro)
             return lista, admin, vistas
 
         def ao_terminar(ok, resultado):
@@ -175,6 +183,9 @@ class PaginaSugestao(PaginaBase):
                 self.minhas_lista, self.erro_lista = lista, ""
                 if admin is not None:
                     self.admin = admin
+                    if not admin:
+                        self._esquecer_caixa()
+                self.carregar_caixa()
             else:
                 self.minhas_lista = self.minhas_lista or []
                 self.erro_lista = _ERRO_AO_CARREGAR
@@ -322,7 +333,7 @@ class PaginaSugestao(PaginaBase):
 
     def _roda_na_caixa(self, evento):
         """Sem o que rolar dentro da caixa, a roda rola a pagina."""
-        if self.caixa_texto.yview() == (0.0, 1.0):
+        if evento.widget.yview() == (0.0, 1.0):
             self._rolagem.roda(evento.delta)
             return "break"
         return None
@@ -374,6 +385,9 @@ class PaginaSugestao(PaginaBase):
                          self._desenhar_formulario) + lay.f(18)
         y = self._painel(x0, y, util, lay, "painel_minhas",
                          self._desenhar_minhas)
+        if self.admin:
+            y = self._painel(x0, y + lay.f(18), util, lay, "painel_caixa",
+                             self._desenhar_caixa)
         return y + lay.f(40)
 
     def _painel(self, x, y, largura, lay, chave, desenhar):
@@ -516,37 +530,43 @@ class PaginaSugestao(PaginaBase):
             y = self._desenhar_item(i, item, x, y, largura, lay) + lay.f(12)
         return y
 
-    def _desenhar_item(self, i, item, x, y, largura, lay):
+    def _resumo(self, texto, largura, linhas=2):
+        return _cortar(texto, self._fonte, largura, linhas)
+
+    def _cabecalho_item(self, chave, item, x, meio, lay):
+        """Codigo, tipo, data e status numa linha; devolve o x do fim."""
         glifo, nome_tipo = _TIPOS.get(item.get("tipo"), _TIPOS["sugestao"])
-        meio = y + lay.f(12)
 
         def depois_de(desenho):
             return self.bbox(desenho)[2] + lay.f(12)
 
         xi = depois_de(self._texto(x, meio, f"#{item.get('codigo', '')}",
                                    lay.f(14), "#ffffff", "bold", anchor="w"))
-        self._fotos[f"item_icone_{i}"] = ImageTk.PhotoImage(
+        self._fotos[f"{chave}_icone"] = ImageTk.PhotoImage(
             _icone(glifo, lay.f(15)))
         self.create_image(xi, meio, anchor="w",
-                          image=self._fotos[f"item_icone_{i}"])
+                          image=self._fotos[f"{chave}_icone"])
         xi = depois_de(self._texto(xi + lay.f(20), meio, nome_tipo, lay.f(13),
                                    TEXTO_INATIVO, anchor="w"))
         xi = depois_de(self._texto(
             xi, meio, _data_curta(item.get("criada_em")), lay.f(12),
             tv.CORES["suave"], anchor="w"))
         status = item.get("status")
-        xi += self._pilula_com_texto(
-            f"item_status_{i}", xi, meio,
+        return xi + self._pilula_com_texto(
+            f"{chave}_status", xi, meio,
             sugestoes.nome_do_status(status, item.get("tipo")),
             _COR_STATUS.get(status, _COR_STATUS["recebida"]), "#ffffff",
             lay) + lay.f(10)
+
+    def _desenhar_item(self, i, item, x, y, largura, lay):
+        meio = y + lay.f(12)
+        xi = self._cabecalho_item(f"item_{i}", item, x, meio, lay)
         if item.get("novidade"):
             self._pilula_com_texto(f"item_novo_{i}", xi, meio, "novo",
                                    (245, 196, 81), "#241a05", lay)
         y += lay.f(30)
 
-        texto = self._texto(x, y, _cortar(item.get("texto"), self._fonte,
-                                          largura),
+        texto = self._texto(x, y, self._resumo(item.get("texto"), largura),
                             lay.f(13), "#ffffff")
         y = self.bbox(texto)[3]
         if item.get("resposta"):
