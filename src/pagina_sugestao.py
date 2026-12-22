@@ -50,13 +50,24 @@ def _icone(glifo, lado):
     return img
 
 
+def _cabem(texto, fonte, largura, sufixo=""):
+    """Quantos caracteres do inicio de `texto` (+ `sufixo`) cabem na largura.
+    Busca binaria: cada `measure` e uma ida ao Tcl."""
+    menor, maior = 0, len(texto)
+    while menor < maior:
+        meio = (menor + maior + 1) // 2
+        if fonte.measure(texto[:meio] + sufixo) <= largura:
+            menor = meio
+        else:
+            maior = meio - 1
+    return menor
+
+
 def _cortar(texto, fonte, largura, linhas=2):
     """`texto` quebrado em ate `linhas` linhas (com "…" no que sobrar)."""
     resto, saida = " ".join(str(texto or "").split()), []
     while resto and len(saida) < linhas:
-        fim = len(resto)
-        while fim > 1 and fonte.measure(resto[:fim]) > largura:
-            fim -= 1
+        fim = max(1, _cabem(resto, fonte, largura))
         if fim < len(resto):
             espaco = resto.rfind(" ", 0, fim + 1)
             if espaco > 0:
@@ -65,8 +76,7 @@ def _cortar(texto, fonte, largura, linhas=2):
         resto = resto[fim:].lstrip()
     if resto:
         ultima = saida[-1]
-        while ultima and fonte.measure(ultima + "…") > largura:
-            ultima = ultima[:-1]
+        ultima = ultima[:_cabem(ultima, fonte, largura, "…")]
         saida[-1] = ultima.rstrip() + "…"
     return "\n".join(saida)
 
@@ -102,6 +112,8 @@ class PaginaSugestao(PaginaBase):
         self._item_contador = None
         self._item_eco = None
         self._largura_eco = 100
+        # a mesma letra da caixa e do texto na lista (criada uma vez so)
+        self._fonte = tkfont.Font(self, family="Segoe UI")
         self.caixa_texto = tk.Text(
             self, wrap="word", relief="flat", bd=0, highlightthickness=0,
             undo=True, bg=tv.CORES["entrada"], fg=tv.CORES["entrada_texto"],
@@ -318,11 +330,12 @@ class PaginaSugestao(PaginaBase):
             if not self.find_withtag("caixa"):
                 return
             coberta = self._y_caixa - self.canvasy(0) < self._barra_fim
+            if coberta == (self.itemcget("caixa", "state") == "hidden"):
+                return                # nada mudou neste quadro da rolagem
             if coberta:
                 # no lugar da caixa fica um desenho, que passa por baixo
                 self.itemconfigure(self._item_eco, text=_cortar(
-                    self.caixa_texto.get("1.0", "end-1c"),
-                    tkfont.Font(font=self.caixa_texto.cget("font")),
+                    self.caixa_texto.get("1.0", "end-1c"), self._fonte,
                     self._largura_eco, 5))
             self.itemconfigure("caixa",
                                state="hidden" if coberta else "normal")
@@ -411,7 +424,8 @@ class PaginaSugestao(PaginaBase):
 
         # a caixa de texto e o contador
         altura_caixa = lay.f(132)
-        self.caixa_texto.configure(font=("Segoe UI", lay.f(13)))
+        self._fonte.configure(size=lay.f(13))
+        self.caixa_texto.configure(font=self._fonte)
         self._y_caixa = y
         self._largura_eco = largura - 24
         self.create_rectangle(x, y, x + largura, y + altura_caixa,
@@ -525,8 +539,8 @@ class PaginaSugestao(PaginaBase):
                                    (245, 196, 81), "#241a05", lay)
         y += lay.f(30)
 
-        fonte = tkfont.Font(family="Segoe UI", size=lay.f(13))
-        texto = self._texto(x, y, _cortar(item.get("texto"), fonte, largura),
+        texto = self._texto(x, y, _cortar(item.get("texto"), self._fonte,
+                                          largura),
                             lay.f(13), "#ffffff")
         y = self.bbox(texto)[3]
         if item.get("resposta"):
