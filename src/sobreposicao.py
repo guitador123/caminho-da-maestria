@@ -224,6 +224,7 @@ def deve_aparecer(jogo, area, frente, pid_frente, meu_pid, app_hwnd):
 AREA_DO_STATUS = (50, 690, 405, 310)
 CICLOS_DO_STATUS = 4                 # le a cada 4 x 0,4 s = 1,6 s
 CICLOS_DO_ICONE = 5                  # icone do personagem: a cada 2 s
+SEGUNDOS_PARA_REMONTAR_OS_DADOS = 2.0  # sem mudanca, o painel confere a cada 2 s
 ANDARES = ["1F", "2F", "3F"]
 ANDAR_INICIAL = "3F"
 
@@ -809,11 +810,10 @@ class Sobreposicao(tk.Toplevel):
         if caixa is None:
             return None
         import numpy as np
-        from PIL import ImageGrab
         import leitor_status
         x1, y1, x2, y2 = leitor_status.FONTES[fonte]["area"]
         recorte = np.asarray(leitor_status.para_1080(
-            ImageGrab.grab(bbox=caixa, all_screens=True), (x2 - x1, y2 - y1)).convert("RGB"))
+            self._print(caixa), (x2 - x1, y2 - y1)).convert("RGB"))
         return leitor_status.ler_numero(recorte, fonte)
 
     def _conferir_valor(self, area, chave):
@@ -930,10 +930,9 @@ class Sobreposicao(tk.Toplevel):
             return
         try:
             import numpy as np
-            from PIL import ImageGrab
             import leitor_status
             recorte = np.asarray(leitor_status.para_1080(
-                ImageGrab.grab(bbox=caixa, all_screens=True), ip.MASCARA.shape[::-1]
+                self._print(caixa), ip.MASCARA.shape[::-1]
             ).convert("RGB"))
         except Exception as erro:
             falha("[Sobreposicao] print do icone do personagem", erro)
@@ -1071,8 +1070,7 @@ class Sobreposicao(tk.Toplevel):
             if self._vez_arvore % 2:
                 return                      # fora da arvore: a cada 3,2 s
         try:
-            from PIL import ImageGrab
-            img = ImageGrab.grab(bbox=caixa, all_screens=True)
+            img = self._print(caixa)
         except Exception as erro:
             falha("[Sobreposicao] print da arvore", erro)
             return
@@ -1197,11 +1195,10 @@ class Sobreposicao(tk.Toplevel):
             return
         try:
             import numpy as np
-            from PIL import ImageGrab
             import leitor_status
             x, y, w, h = AREA_DO_STATUS
             recorte = np.asarray(leitor_status.para_1080(
-                ImageGrab.grab(bbox=caixa, all_screens=True), (w, h)).convert("RGB"))
+                self._print(caixa), (w, h)).convert("RGB"))
         except Exception as erro:
             falha("[Sobreposicao] print da area do Status", erro)
             return
@@ -1331,8 +1328,10 @@ class Sobreposicao(tk.Toplevel):
             aparecer = deve_aparecer(
                 self._jogo, area, frente, pid_da_janela(frente) if frente else 0,
                 os.getpid(), self._hwnd_do_app())
+            # um print so da janela do jogo serve todas as leituras do ciclo
+            self._area_do_ciclo, self._foto_do_ciclo = area, None
             if aparecer:
-                assinatura = repr(self._dados())
+                assinatura = self._assinatura_dos_dados()
                 if assinatura != self._assinatura or not self._visivel:
                     self._assinatura = assinatura
                     self.desenhar()
@@ -1355,7 +1354,49 @@ class Sobreposicao(tk.Toplevel):
             return                          # fechou
         except Exception as erro:
             falha("[Sobreposicao] acompanhar o jogo", erro)
+        finally:
+            # o print fica so na memoria e so durante o ciclo
+            self._area_do_ciclo, self._foto_do_ciclo = None, None
         self._agendado = self.after(INTERVALO_MS, self._acompanhar)
+
+    def _assinatura_dos_dados(self):
+        """O retrato dos dados do personagem, para saber se o painel muda.
+
+        Montar os dados filtra 4 tabelas (~10 ms) e isso rodava a cada
+        0,4 s. Agora so remonta quando muda o personagem, a versao dos
+        dados (cada edicao) ou as tabelas (recarga), e no maximo a cada 2 s
+        mesmo sem mudanca (o que mudar por outro caminho aparece em 2 s)."""
+        import time
+        app = self.app
+        chave = (self.nome, getattr(app, "_versao", None),
+                 tuple(id(df) for df in (getattr(app, "dfs", None) or {}).values()))
+        agora = time.monotonic()
+        guardada = getattr(self, "_chave_dos_dados", None)
+        if guardada and guardada[0] == chave and \
+                agora - guardada[1] < SEGUNDOS_PARA_REMONTAR_OS_DADOS:
+            return self._assinatura
+        self._chave_dos_dados = (chave, agora)
+        return repr(self._dados())
+
+    def _print(self, caixa):
+        """O pedaco `caixa` (x1, y1, x2, y2 na tela) do print do jogo DESTE
+        ciclo. Antes eram ate 4 prints por ciclo, e no Windows cada um copia
+        a area de trabalho inteira antes de recortar; agora e um so, da
+        janela do jogo, e as leituras recortam dele. Fora do ciclo (ou
+        caixa fora do jogo): print direto, como antes."""
+        from PIL import ImageGrab
+        area = getattr(self, "_area_do_ciclo", None)
+        jogo = caixa_do_jogo(area) if area else None
+        if not jogo or not (jogo[0] <= caixa[0] and jogo[1] <= caixa[1]
+                            and caixa[2] <= jogo[2] and caixa[3] <= jogo[3]):
+            return ImageGrab.grab(bbox=caixa, all_screens=True)
+        foto = getattr(self, "_foto_do_ciclo", None)
+        if foto is None:
+            foto = ImageGrab.grab(bbox=jogo, all_screens=True)
+            self._foto_do_ciclo = foto
+        gx, gy = jogo[0], jogo[1]
+        return foto.crop((caixa[0] - gx, caixa[1] - gy,
+                          caixa[2] - gx, caixa[3] - gy))
 
     def _hwnd_do_app(self):
         try:
