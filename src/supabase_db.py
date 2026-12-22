@@ -168,14 +168,27 @@ def _extras(supabase: Client, logica: str) -> set:
             falha("guardar o cache de colunas")
     if logica in cache:
         return cache[logica]
+    opcionais = sorted(EXTRAS_OPCIONAIS.get(logica, ()))
     achadas = set()
-    for col in EXTRAS_OPCIONAIS.get(logica, ()):
+    if opcionais:
+        # uma consulta so com todas: no banco em dia elas existem e acabou
+        # (eram 40 consultas em fila ao entrar); se faltar alguma, uma a uma
         try:
-            supabase.table(TABELAS[logica]).select(col).limit(1).execute()
-            achadas.add(col)
+            supabase.table(TABELAS[logica]).select(
+                ",".join(opcionais)).limit(1).execute()
+            achadas = set(opcionais)
         except Exception as erro:
             if not coluna_ausente(erro):
                 falha("conferir colunas extras", erro)
+            else:
+                for col in opcionais:
+                    try:
+                        supabase.table(TABELAS[logica]).select(
+                            col).limit(1).execute()
+                        achadas.add(col)
+                    except Exception as erro_col:
+                        if not coluna_ausente(erro_col):
+                            falha("conferir colunas extras", erro_col)
     cache[logica] = achadas
     return achadas
 
