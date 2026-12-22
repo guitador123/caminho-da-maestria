@@ -540,6 +540,21 @@ class LoginApp(ctk.CTk):
         self._estado_botoes("normal")
         ao_concluir(resultado)
 
+    def _vigiar_atualizacao(self, busca):
+        """Olha a busca de versao nova; achou, fecha o login para atualizar."""
+        if not self._viva():
+            return
+        if not busca.pronto():
+            self.after(200, lambda: self._vigiar_atualizacao(busca))
+            return
+        if not busca.tem_nova():
+            return
+        if self._ocupado:      # entrando agora: espera a chamada acabar
+            self.after(300, lambda: self._vigiar_atualizacao(busca))
+            return
+        self.resultado["atualizar"] = True
+        self._fechar()
+
     def _viva(self):
         try:
             return bool(self.winfo_exists())
@@ -717,23 +732,42 @@ class LoginApp(ctk.CTk):
 
 
 # ---------------------------------------------------------------------------
+def _atualizar_agora():
+    """Aplica a versao nova (a janelinha de sempre; se der certo, reinicia)."""
+    try:
+        from atualizacao import verificar_e_atualizar
+        verificar_e_atualizar()
+    except Exception:
+        falha("[Atualizacao] atualizar")
+
+
 def abrir_aplicativo():
     """Ponto de entrada: login -> app principal (gate de acesso).
 
     Antes de tudo, o programa confere no GitHub se tem commit novo e
     atualiza sozinho (se ja estiver na ultima, segue normal).
     """
+    # a busca roda com o login ja na tela; achou versao nova, o login
+    # fecha e a atualizacao de sempre (com a janelinha) assume
     try:
-        from atualizacao import verificar_e_atualizar
-        if verificar_e_atualizar():
-            return          # atualizou e ja reiniciou
+        from atualizacao import procurar_com_a_janela_aberta
+        busca = procurar_com_a_janela_aberta()
     except Exception:
-        falha("[Atualizacao] verificar no inicio")   # segue na versao atual
+        falha("[Atualizacao] comecar a procurar")
+        busca = None
 
     resultado = {}
     janela = LoginApp(resultado)
     janela._aplicar_conta_memorizada()
+    if busca is not None:
+        janela._vigiar_atualizacao(busca)
     janela.mainloop()
+
+    # entrou antes da busca acabar: espera um pouco (a rede tem 5 s)
+    if busca is not None and (resultado.get("atualizar") or (
+            resultado.get("user") and busca.esperar(6) and busca.tem_nova())):
+        _atualizar_agora()
+        return
 
     user = resultado.get("user")
     if not user:

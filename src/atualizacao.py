@@ -583,6 +583,41 @@ def verificar_e_atualizar(mostrar=True):
     return deu_certo
 
 
+def procurar_com_a_janela_aberta():
+    """Comeca a procurar versao nova numa thread e devolve quem responde.
+
+    A janela de login aparece na hora (antes ela esperava o GitHub, ate
+    5 s sem rede). So rede e arquivo aqui: nada de Tk nem import novo.
+    `pronto()` diz se acabou; `tem_nova()` se achou versao nova.
+    """
+    estado = {"pronto": False, "nova": False}
+
+    def alvo():
+        try:
+            limpar_sobras()
+            estado["nova"] = bool(procurar_atualizacao().get("nova"))
+        except Exception:
+            _falhou("procurar com a janela aberta")
+        finally:
+            estado["pronto"] = True
+
+    thread = threading.Thread(target=alvo, daemon=True)
+    thread.start()
+
+    class _Busca:
+        def pronto(self):
+            return estado["pronto"]
+
+        def tem_nova(self):
+            return estado["nova"]
+
+        def esperar(self, segundos):
+            thread.join(segundos)
+            return estado["pronto"]
+
+    return _Busca()
+
+
 def checar_em_segundo_plano(callback):
     """Roda a verificacao numa thread (para nao travar a abertura)."""
     def alvo():
