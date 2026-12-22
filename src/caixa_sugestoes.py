@@ -7,12 +7,11 @@ de la. As funcoes do banco nunca devolvem quem mandou, e aqui so sao
 desenhados os campos conhecidos.
 """
 
-import io
 import tkinter as tk
 from tkinter import messagebox
 
 import customtkinter as ctk
-from PIL import Image, ImageTk
+from PIL import ImageTk
 
 import sugestoes
 import tema_visual as tv
@@ -90,8 +89,14 @@ class CaixaDeEntradaMixin:
         def ao_terminar(ok, lista):
             if pedido != self._pedido_prints or not self._esta_aberta(id_):
                 return
-            if ok:
+            if ok and lista:
                 self.prints_abertos = lista
+            elif ok:
+                # o banco ja apagou: a contagem do item estava velha
+                self._erro_prints = "Sem prints."
+                for relato in [self.aberta] + (self.caixa_lista or []):
+                    if relato.get("id") == id_:
+                        relato["prints"] = 0
             else:
                 self._erro_prints = "Não deu para carregar os prints."
             self._atualizar_tela()
@@ -255,13 +260,13 @@ class CaixaDeEntradaMixin:
         if not 0 <= i < len(self.prints_abertos):
             return None
         try:
-            with Image.open(io.BytesIO(self.prints_abertos[i])) as img:
-                img.thumbnail((int(self.winfo_screenwidth() * 0.9),
-                               int(self.winfo_screenheight() * 0.85)))
-                if self._visor is not None and self._visor.winfo_exists():
-                    self._visor.destroy()
-                janela = tk.Toplevel(self.app, bg="#191334")
-                janela.foto = ImageTk.PhotoImage(img, master=janela)
+            img = sugestoes.abrir_print(self.prints_abertos[i])
+            img.thumbnail((int(self.winfo_screenwidth() * 0.9),
+                           int(self.winfo_screenheight() * 0.85)))
+            if self._visor is not None and self._visor.winfo_exists():
+                self._visor.destroy()
+            janela = tk.Toplevel(self.app, bg="#191334")
+            janela.foto = ImageTk.PhotoImage(img, master=janela)
         except Exception as erro:
             falha("[Sugestao] ampliar o print", erro)
             return None
@@ -413,7 +418,7 @@ class CaixaDeEntradaMixin:
                                 tv.CORES["suave"], width=largura)
             y = self.bbox(linha)[3] + lay.f(8)
 
-        if item.get("prints"):
+        if item.get("prints") or self._erro_prints:
             y = self._desenhar_prints_do_relato(x, y, lay) + lay.f(10)
 
         y = self._desenhar_status(x, y, item, lay) + lay.f(10)
@@ -468,14 +473,17 @@ class CaixaDeEntradaMixin:
             self.create_rectangle(xm, y, xm + lado, y + lado, fill="#14102a",
                                   outline="#4c3f7a", tags=(tag,))
             try:
-                with Image.open(io.BytesIO(dados)) as img:
-                    img.thumbnail((lado, lado))
-                    self._fotos[f"caixa_mini_{i}"] = ImageTk.PhotoImage(img)
+                img = sugestoes.abrir_print(dados)
+                img.thumbnail((lado, lado))
+                self._fotos[f"caixa_mini_{i}"] = ImageTk.PhotoImage(img)
                 self.create_image(xm + lado / 2, y + lado / 2,
                                   image=self._fotos[f"caixa_mini_{i}"],
                                   tags=(tag,))
             except Exception as erro:
                 falha("[Sugestao] miniatura do print", erro)
+                self._texto(xm + lado / 2, y + lado / 2, "Print inválido",
+                            lay.f(11), tv.CORES["suave"], anchor="center",
+                            tags=(tag,))
             self._clicavel(tag, lambda n=i: self.ampliar(n))
         return y + lado
 

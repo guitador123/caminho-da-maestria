@@ -6,8 +6,8 @@
 --   - a conta administradora (tabela admins) ve a caixa de entrada, responde
 --     e apaga. As funcoes dela nunca devolvem quem mandou;
 --   - status "resolvida" ou "recusada" apaga os prints (gatilho);
---   - limites: 3 envios por conta em 24 h, 3 prints por relato, 600 KB por
---     print e 150 MB somando todos (lotado, o relato entra sem os prints).
+--   - limites: 3 envios por conta em 24 h, 3 prints por relato (so JPEG),
+--     600 KB por print e 150 MB somando todos (lotado, o relato entra sem os prints).
 --
 -- Seguranca (igual a sql/ranking.sql): as tabelas ficam fechadas (RLS ligado,
 -- sem politicas); o app so usa as funcoes, que precisam de login (anon nao
@@ -106,7 +106,7 @@ $$;
 -- 4) o player -----------------------------------------------------------------
 -- os prints chegam em base64; a mensagem de erro comeca com o nome que o app
 -- reconhece (limite_diario, tipo_invalido, texto_invalido, prints_demais,
--- print_grande)
+-- print_grande, print_invalido)
 create or replace function public.enviar_sugestao(
   p_tipo text,
   p_texto text,
@@ -155,6 +155,10 @@ begin
 
   foreach v_base64 in array coalesce(p_prints, '{}'::text[]) loop
     v_imagem := decode(v_base64, 'base64');
+    -- so JPEG (comeco FF D8 FF): a caixa do admin vai decodificar isto
+    if substring(v_imagem from 1 for 3) is distinct from '\xffd8ff'::bytea then
+      raise exception 'print_invalido: cada print precisa ser um JPEG';
+    end if;
     if octet_length(v_imagem) > 614400 then
       raise exception 'print_grande: cada print pode ter ate 600 KB';
     end if;
@@ -353,8 +357,16 @@ begin
   update public.sugestoes s
      set status = p_status,
          resposta = v_resposta,
-         novidade_para_o_autor = true,
-         atualizada_em = now()
+         -- aqui s.status e s.resposta ainda sao os valores antigos: salvar
+         -- sem mudar nada nao acende o pontinho do autor
+         novidade_para_o_autor = s.novidade_para_o_autor
+           or s.status is distinct from p_status
+           or s.resposta is distinct from v_resposta,
+         atualizada_em = case
+           when s.status is distinct from p_status
+             or s.resposta is distinct from v_resposta then now()
+           else s.atualizada_em
+         end
    where s.id = p_id;
 end;
 $$;

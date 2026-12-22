@@ -37,6 +37,8 @@ _ERROS_DO_BANCO = {
     "texto_invalido": "O texto precisa ter de 1 a 1000 caracteres.",
     "prints_demais": "No máximo 3 prints.",
     "print_grande": "Um dos prints é grande demais.",
+    "print_invalido": ("Um dos prints não é uma imagem válida. "
+                       "Tire ele e anexe de novo."),
     "status_invalido": "Status inválido.",
     "resposta_invalida": "A resposta pode ter até 500 caracteres.",
     "so_admin": "Só a conta admin pode fazer isso.",
@@ -70,6 +72,16 @@ def preparar_print(img: Image.Image) -> bytes:
             if saida.tell() <= MAX_BYTES_PRINT:
                 return saida.getvalue()
         lado = int(max(rgb.size) * 0.8)
+
+
+def abrir_print(dados: bytes) -> Image.Image:
+    """Um print vindo do servidor. Qualquer conta pode mandar bytes por fora do
+    app: so decodifica JPEG de ate 1600 px; o resto levanta erro."""
+    img = Image.open(io.BytesIO(dados))      # so o cabecalho
+    if img.format != "JPEG" or max(img.size) > MAX_LADO:
+        raise ValueError(f"print recusado: {img.format} {img.size}")
+    img.load()
+    return img
 
 
 def _fator_de_escala() -> int:
