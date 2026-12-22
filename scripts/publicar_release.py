@@ -18,6 +18,10 @@ Depois disso, qualquer .exe instalado que abrir o programa:
 
     python scripts/publicar_release.py
 
+O PyInstaller roda pelo Python limpo em .venv/ (nao pelo Anaconda); na
+primeira vez, crie com:  python -m venv .venv  e
+.venv\\Scripts\\python.exe -m pip install -r requirements.txt pyinstaller==6.22.3
+
 A VERSAO que aparece para o usuario ("1.4.0") vem de src/versao_app.py:
 suba o numero (e faca o commit) ANTES de publicar. O script recusa
 publicar uma versao que ja saiu. O NOME da release continua
@@ -41,6 +45,32 @@ SAIDA = os.path.join(RAIZ, "instalador")
 NOME_ZIP = "Caminho-da-Maestria.zip"
 GH = r"C:\Program Files\GitHub CLI\gh.exe"
 PYTHON = sys.executable
+# o .exe e empacotado num Python limpo (.venv), nunca no do Anaconda: o
+# numpy do Anaconda leva ~400 MB de DLLs do MKL para dentro do app (a
+# pasta ia de 140 MB para 555 MB e o .zip da atualizacao junto)
+PYTHON_BUILD = os.path.join(RAIZ, ".venv", "Scripts", "python.exe")
+COMO_CRIAR_O_VENV = (
+    "python -m venv .venv\n"
+    "  .venv\\Scripts\\python.exe -m pip install -r requirements.txt "
+    "pyinstaller==6.22.3")
+
+
+def python_do_build(caminho=PYTHON_BUILD):
+    """O Python que roda o PyInstaller; sem o .venv, para com o passo a passo."""
+    if not os.path.exists(caminho):
+        raise SystemExit(
+            "ERRO: falta o Python limpo do build (.venv). Crie uma vez, na "
+            "raiz do projeto:\n  " + COMO_CRIAR_O_VENV)
+    return caminho
+
+
+def dlls_do_mkl(pasta):
+    """As DLLs do MKL (Anaconda) que entraram no pacote; o certo e nenhuma."""
+    interna = os.path.join(pasta, "_internal")
+    if not os.path.isdir(interna):
+        return []
+    return sorted(n for n in os.listdir(interna)
+                  if n.lower().startswith("mkl_") and n.lower().endswith(".dll"))
 
 
 def rodar(comando, **opcoes):
@@ -82,6 +112,7 @@ def main():
             "1.1.0 = novidade, 2.0.0 = mudanca grande), faca o commit e "
             "rode de novo.")
     print(f"versao: {VERSAO}")
+    python_build = python_do_build()   # antes do build longo
 
     # o NOME da release (tag) leva o commit: e assim o .exe sabe se a
     # release e mais nova que ele (sem isso ele ficaria tentando atualizar)
@@ -115,13 +146,17 @@ def main():
     print(resultado.stdout.strip())
 
     print("\n2) empacotando o programa (pyinstaller)...")
-    resultado = rodar([PYTHON, "-m", "PyInstaller", "Controle Grand Chase.spec",
+    resultado = rodar([python_build, "-m", "PyInstaller", "Controle Grand Chase.spec",
                         "--noconfirm", "--distpath", "dist",
                         "--workpath", "build"], timeout=3600)
     if resultado.returncode != 0:
         print(resultado.stdout[-1500:])
         print(resultado.stderr[-800:])
         raise SystemExit("ERRO no build")
+    sobra = dlls_do_mkl(DIST)
+    if sobra:
+        raise SystemExit(f"ERRO: o pacote levou {len(sobra)} DLLs do MKL "
+                         f"(ex.: {sobra[0]}); o .venv nao esta limpo")
 
     # 3) o instalador (ele RECRIA a pasta instalador/, entao vem
     #    antes do .zip do programa)
