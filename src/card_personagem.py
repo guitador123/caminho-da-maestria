@@ -234,11 +234,71 @@ def foto_compartilhada(widget, imagem):
 _CACHE_RETRATOS = {}
 
 
+# ...e em disco: os retratos sao WebP grandes (ate 1200 px) e abrir e
+# reduzir os 25 levava ~3,5 s toda vez que o app abria. A copia reduzida
+# fica em %LOCALAPPDATA%\Caminho da Maestria\cache_retratos (o nome leva a
+# data e o tamanho do original: retrato trocado gera outra copia).
+LIMITE_CACHE_RETRATOS = 400
+
+
+def _pasta_cache_retratos():
+    import registro
+    return os.path.join(registro.PASTA, "cache_retratos")
+
+
+def _arquivo_cache_retrato(caminho, largura, altura):
+    try:
+        info = os.stat(caminho)
+    except OSError:
+        return None
+    base = normalizar(os.path.splitext(os.path.basename(caminho))[0]) or "x"
+    return os.path.join(
+        _pasta_cache_retratos(),
+        f"{base}_{int(info.st_mtime)}_{info.st_size}_{int(largura)}x{int(altura)}.png")
+
+
+def _ler_cache_retrato(arquivo):
+    if not arquivo or not os.path.exists(arquivo):
+        return None
+    try:
+        with Image.open(arquivo) as img:
+            return img.convert("RGBA")
+    except Exception:
+        falha("ler o retrato do cache")
+        return None
+
+
+def _gravar_cache_retrato(arquivo, img):
+    if not arquivo:
+        return
+    try:
+        pasta = os.path.dirname(arquivo)
+        os.makedirs(pasta, exist_ok=True)
+        nomes = os.listdir(pasta)
+        if len(nomes) >= LIMITE_CACHE_RETRATOS:
+            # muitos tamanhos de janela: recomeca (o cache se refaz sozinho)
+            for nome in nomes:
+                try:
+                    os.remove(os.path.join(pasta, nome))
+                except OSError:
+                    pass
+        temporario = arquivo + ".tmp"
+        img.save(temporario, "PNG")
+        os.replace(temporario, arquivo)
+    except Exception:
+        falha("gravar o retrato no cache")
+
+
 def retrato_pronto(caminho, largura, altura):
-    """Retrato recortado e redimensionado (com cache)."""
+    """Retrato recortado e redimensionado (com cache na memoria e em disco)."""
     chave = (caminho, int(largura), int(altura))
     if chave in _CACHE_RETRATOS:
         return _CACHE_RETRATOS[chave]
+    arquivo = _arquivo_cache_retrato(caminho, largura, altura)
+    pronto = _ler_cache_retrato(arquivo)
+    if pronto is not None:
+        _CACHE_RETRATOS[chave] = pronto
+        return pronto
     img = Image.open(caminho).convert("RGBA")
     # corta a borda transparente (a arte vem com muito vazio)
     try:
@@ -251,6 +311,7 @@ def retrato_pronto(caminho, largura, altura):
     img = img.resize((max(1, int(img.width * escala)),
                       max(1, int(img.height * escala))), Image.LANCZOS)
     _CACHE_RETRATOS[chave] = img
+    _gravar_cache_retrato(arquivo, img)
     return img
 
 

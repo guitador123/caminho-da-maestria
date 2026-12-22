@@ -182,7 +182,7 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
 
         # Carrega dados automaticamente
         if self.usar_supabase:
-            self.carregar_do_supabase()
+            self.carregar_do_supabase(em_segundo_plano=True)
             # o bot do Discord salvou um personagem: o card se atualiza sozinho
             self._iniciar_aviso_discord()
             # sobreposicao no jogo (preferencia deste PC; desligada nao roda)

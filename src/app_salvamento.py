@@ -36,7 +36,13 @@ from tkinter import messagebox
 
 class SalvamentoMixin:
     # --------------------------------------------------- carregar Supabase --
-    def carregar_do_supabase(self):
+    def carregar_do_supabase(self, em_segundo_plano=False):
+        """Carrega a conta do Supabase.
+
+        Com `em_segundo_plano`, a rede roda numa thread e a janela segue
+        respondendo ("Carregando a sua conta..."); as telas sao montadas na
+        thread da interface quando os dados chegam.
+        """
         if getattr(self, "offline", False):
             self._carregar_da_copia()
             return
@@ -45,7 +51,35 @@ class SalvamentoMixin:
             return
         try:
             self._limpar_abas()
+        except Exception as e:
+            self._aplicar_conta({"erro": e})
+            return
+        if not em_segundo_plano:
+            self._aplicar_conta(self._buscar_conta())
+            return
+        self._carregando_conta = True
+        self.status("Carregando a sua conta...")
 
+        def terminou(ok, dados):
+            self._carregando_conta = False
+            if not ok or not isinstance(dados, dict):
+                dados = {"erro": RuntimeError("falha ao carregar a conta")}
+            self._aplicar_conta(dados)
+            # a tela foi montada antes de os dados chegarem: monta de novo
+            # (cards dos personagens, textos com o nick e o nivel)
+            try:
+                if self.winfo_exists():
+                    self._montar_tela()
+            except Exception:
+                falha("montar a tela depois de carregar a conta")
+
+        self._em_segundo_plano(self._buscar_conta, terminou)
+
+    def _buscar_conta(self):
+        """So a parte de REDE do carregamento (pode rodar fora da interface:
+        nada de Tk aqui). Um erro vai em dados["erro"]."""
+        dados = {}
+        try:
             nota_estrutura = ""
             try:
                 criado = garantir_estrutura(self.supabase, self.user_id)
@@ -59,8 +93,47 @@ class SalvamentoMixin:
             except Exception:
                 falha("garantir a estrutura da conta")
                 nota_estrutura = ""
+            dados["nota_estrutura"] = nota_estrutura
 
             personagens = carregar_personagens(self.supabase, self.user_id)
+            dados["personagens"] = personagens
+            if personagens:
+                dados["pecas"] = carregar_pecas_void(self.supabase, personagens)
+                dados["acessorios"] = carregar_acessorios_titulo(
+                    self.supabase, personagens)
+                dados["semanais"] = carregar_semanais(self.supabase, personagens)
+                # uma leitura do perfil serve a preferencia, o ultimo
+                # personagem da missao e o nick/avatar (eram tres)
+                from supabase_db import ler_perfil
+                dados["perfil"] = ler_perfil(self.supabase, self.user_id)
+        except Exception as e:
+            dados["erro"] = e
+        return dados
+
+    def _aplicar_perfil_da_carga(self, perfil):
+        """Preferencia, ultimo personagem da missao e nick/avatar a partir
+        da linha do user_profiles (lida uma vez na carga)."""
+        self.ultimo_personagem_missao = None
+        if not perfil:
+            return
+        if "missao_rapida" in perfil:
+            self.missao_rapida = bool(perfil["missao_rapida"])
+        cache = getattr(self, "_cache_perfil", None)
+        if cache is None:
+            cache = {}
+            self._cache_perfil = cache
+        cache["missao_rapida_personagem"] = "missao_rapida_personagem" in perfil
+        if perfil.get("missao_rapida_personagem"):
+            self.ultimo_personagem_missao = perfil["missao_rapida_personagem"]
+        self._aplicar_perfil(perfil)
+
+    def _aplicar_conta(self, dados):
+        """Monta as abas e os cards com o que a rede trouxe (thread da UI)."""
+        try:
+            if dados.get("erro") is not None:
+                raise dados["erro"]
+            nota_estrutura = dados.get("nota_estrutura", "")
+            personagens = dados.get("personagens")
             if not personagens:
                 self.status("Nenhum personagem encontrado para o seu usuario. "
                             "Use 'Escolher arquivo' para importar dados." + nota_estrutura)
@@ -68,15 +141,15 @@ class SalvamentoMixin:
 
             df_geral = _ordenar_colunas(_rotular_colunas(pd.DataFrame(personagens)))
 
-            pecas = carregar_pecas_void(self.supabase, personagens)
+            pecas = dados.get("pecas")
             df_pecas = _ordenar_colunas(_rotular_colunas(pd.DataFrame(pecas))) \
                 if pecas else pd.DataFrame()
 
-            acessorios = carregar_acessorios_titulo(self.supabase, personagens)
+            acessorios = dados.get("acessorios")
             df_acess = _ordenar_colunas(_rotular_colunas(pd.DataFrame(acessorios))) \
                 if acessorios else pd.DataFrame()
 
-            semanais = carregar_semanais(self.supabase, personagens)
+            semanais = dados.get("semanais")
             df_sem = _ordenar_colunas(_rotular_colunas(pd.DataFrame(semanais))) \
                 if semanais else pd.DataFrame()
 
@@ -101,9 +174,8 @@ class SalvamentoMixin:
             self._ler_nivel_chaser()
             self._ler_colecao_cartas()
             self._atualizar_cards()
-            self._ler_preferencia()
-            self._ler_ultimo_personagem()
-            self._ler_perfil()
+            if self.usar_supabase and self.user_id:
+                self._aplicar_perfil_da_carga(dados.get("perfil") or {})
             # a copia deste PC (para abrir sem internet)
             self._guardar_copia(pendente=False)
             total = sum(len(d) for d in self.dfs.values())
@@ -325,6 +397,9 @@ class SalvamentoMixin:
         """
         if not self.usar_supabase:
             self.status("Supabase nao esta ativado (modo local).")
+            return
+        if getattr(self, "_carregando_conta", False):
+            self.status("Aguarde: a sua conta ainda esta carregando.")
             return
         if not self.modified:
             self.status("Nenhuma alteracao para salvar.")
