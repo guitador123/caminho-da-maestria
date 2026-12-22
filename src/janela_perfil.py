@@ -247,6 +247,17 @@ class JanelaPerfil(ctk.CTkToplevel):
                       progress_color=CORES["roxo"], text_color=CORES["texto"],
                       font=ctk.CTkFont(size=13),
                       command=self._alternar_sobreposicao).pack(anchor="w", padx=4)
+        linha_inicio = ctk.CTkFrame(rolagem, fg_color="transparent")
+        linha_inicio.pack(anchor="w", fill="x", padx=4, pady=(6, 0))
+        self.inicio_var = tk.StringVar(value=sobreposicao.onde_comeca())
+        ctk.CTkLabel(linha_inicio, textvariable=self.inicio_var, justify="left",
+                     text_color=CORES["texto"], font=ctk.CTkFont(size=13)
+                     ).pack(side="left")
+        ctk.CTkButton(
+            linha_inicio, text="Soltar a posição fixada", width=170, height=30,
+            corner_radius=8, fg_color="#2a2440", hover_color="#372f52",
+            text_color=CORES["texto"], font=ctk.CTkFont(size=12),
+            command=self._soltar_posicao_fixa).pack(side="left", padx=(10, 0))
         self.ler_status_var = tk.BooleanVar(
             value=bool(sobreposicao.ler_prefs().get("ler_status", True)))
         ctk.CTkSwitch(rolagem, text="Ler o status na tela (janela Status aberta; resolução 16:9)",
@@ -515,6 +526,12 @@ class JanelaPerfil(ctk.CTkToplevel):
         else:
             sobreposicao.desligar(self.app)
             self.status_var.set("Sobreposição desligada.")
+
+    def _soltar_posicao_fixa(self):
+        import sobreposicao
+        sobreposicao.soltar_posicao_fixa(self.app)
+        self.inicio_var.set(sobreposicao.onde_comeca())
+        self.status_var.set("Posição solta: o painel abre onde ficar por último.")
 
     def _alternar_ler_status(self):
         import sobreposicao

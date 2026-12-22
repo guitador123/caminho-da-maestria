@@ -89,23 +89,81 @@ def ler_prefs():
 
 
 def salvar_prefs(prefs):
+    """Grava num arquivo ao lado e troca de uma vez: o app fechando no meio
+    deixava o arquivo vazio, e tudo voltava ao padrao (desligada e no canto
+    de cima)."""
     try:
-        with open(os.path.join(_pasta(), ARQUIVO), "w", encoding="utf-8") as arq:
+        arquivo = os.path.join(_pasta(), ARQUIVO)
+        temporario = arquivo + ".tmp"
+        with open(temporario, "w", encoding="utf-8") as arq:
             json.dump(prefs, arq, ensure_ascii=False)
+            arq.flush()
+            os.fsync(arq.fileno())
+        os.replace(temporario, arquivo)
     except Exception:
         falha("salvar as preferencias da sobreposicao")
 
 
 # -------------------------------------------------- janela do jogo -------
-def posicao_do_painel(jogo, largura, dx, dy):
-    """(x, y) do painel: dx e a distancia da borda DIREITA do jogo (negativo
-    = para dentro), dy a do topo. Nunca sai de cima do jogo."""
+CANTOS = ("cima_direita", "cima_esquerda", "baixo_esquerda", "baixo_direita")
+NOMES_DOS_CANTOS = {"cima_direita": "canto de cima, à direita",
+                    "cima_esquerda": "canto de cima, à esquerda",
+                    "baixo_esquerda": "canto de baixo, à esquerda",
+                    "baixo_direita": "canto de baixo, à direita"}
+
+
+def _dentro_do_jogo(jogo, largura, altura, x, y):
+    """(x, y) sem deixar o painel sair de cima do jogo."""
     gx, gy, gw, gh = jogo
-    x = gx + gw + dx - largura
-    y = gy + dy
     x = max(gx, min(x, gx + gw - largura))
-    y = max(gy, min(y, gy + gh - 60))
+    y = max(gy, min(y, gy + gh - altura))
     return int(x), int(y)
+
+
+def posicao_valida(pos):
+    """A posicao guardada (dict canto/x/y) ou None se nao serve."""
+    try:
+        if pos["canto"] in CANTOS and int(pos["x"]) >= 0 and int(pos["y"]) >= 0:
+            return {"canto": pos["canto"], "x": int(pos["x"]), "y": int(pos["y"])}
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def posicao_atual(prefs):
+    """Onde o painel esta: a posicao guardada pelo canto, ou a do formato
+    antigo (dx = distancia da borda direita, dy = do topo)."""
+    pos = posicao_valida(prefs.get("posicao") or {})
+    if pos:
+        return pos
+    try:
+        return {"canto": "cima_direita", "x": max(0, -int(prefs.get("dx", -16))),
+                "y": max(0, int(prefs.get("dy", 140)))}
+    except (TypeError, ValueError):
+        return {"canto": "cima_direita", "x": 16, "y": 140}
+
+
+def posicao_na_tela(jogo, largura, altura, pos):
+    """(x, y) do painel na tela a partir da posicao guardada pelo canto: a
+    distancia ate o canto se mantem se o jogo mudar de tamanho."""
+    gx, gy, gw, gh = jogo
+    pos = posicao_valida(pos) or posicao_atual({})
+    canto, a, b = pos["canto"], pos["x"], pos["y"]
+    x = gx + a if canto.endswith("esquerda") else gx + gw - largura - a
+    y = gy + b if canto.startswith("cima") else gy + gh - altura - b
+    return _dentro_do_jogo(jogo, largura, altura, x, y)
+
+
+def posicao_pelo_canto(jogo, largura, altura, x, y):
+    """O contrario: guarda (x, y) da tela pelo canto do jogo mais perto do
+    painel, ja sem sair de cima do jogo (arrastar alem da borda nao acumula)."""
+    gx, gy, gw, gh = jogo
+    x, y = _dentro_do_jogo(jogo, largura, altura, x, y)
+    esquerda = x + largura / 2 < gx + gw / 2
+    cima = y + altura / 2 < gy + gh / 2
+    return {"canto": ("cima" if cima else "baixo") + "_" + ("esquerda" if esquerda else "direita"),
+            "x": x - gx if esquerda else gx + gw - largura - x,
+            "y": y - gy if cima else gy + gh - altura - y}
 
 
 if sys.platform == "win32":
@@ -502,6 +560,11 @@ class Sobreposicao(tk.Toplevel):
         super().__init__(app)
         self.app = app
         self.prefs = prefs or ler_prefs()
+        # posicao fixada: o painel sempre comeca nela (arrastar durante o
+        # jogo nao muda onde ele abre)
+        fixa = posicao_valida(self.prefs.get("fixa") or {})
+        if fixa:
+            self.prefs["posicao"] = dict(fixa)
         self.withdraw()
         self.overrideredirect(True)
         self.attributes("-topmost", True)
@@ -592,8 +655,8 @@ class Sobreposicao(tk.Toplevel):
                 self._fotos[chave] = None
         return self._fotos[chave]
 
-    def _botao(self, x, y, texto, acao, tag, largura=22):
-        self.canvas.create_rectangle(x, y, x + largura, y + 22, fill="#2a2440",
+    def _botao(self, x, y, texto, acao, tag, largura=22, fundo="#2a2440"):
+        self.canvas.create_rectangle(x, y, x + largura, y + 22, fill=fundo,
                                      outline="", tags=(tag,))
         self._texto(x + largura / 2, y + 11, texto, 11, CORES["texto"], "bold",
                     "center", tags=(tag,))
@@ -625,6 +688,11 @@ class Sobreposicao(tk.Toplevel):
         self._botao(w - 78, 8, "‹", lambda: self.andar(-1), "seta_esq")
         self._botao(w - 52, 8, "›", lambda: self.andar(1), "seta_dir")
         self._botao(w - 26, 8, "–", self.recolher, "recolher", 20)
+        # fixar aqui: o painel sempre abre neste lugar (roxo = fixado)
+        fixada = posicao_valida(self.prefs.get("fixa") or {}) == \
+            posicao_valida(self.prefs.get("posicao") or {}) and bool(self.prefs.get("fixa"))
+        self._botao(w - 26, 34, "📌", self.fixar_aqui, "fixar", 20,
+                    fundo=CORES["roxo"] if fixada else "#2a2440")
         if self.prefs.get("recolhida"):
             semanais = dados.get("semanais") or {}
             feitas = sum(1 for chave, _r in DUNGEONS if _verdadeiro(semanais.get(chave)))
@@ -1253,6 +1321,26 @@ class Sobreposicao(tk.Toplevel):
         salvar_prefs(self.prefs)
         self.desenhar()
 
+    def fixar_aqui(self):
+        """O painel passa a abrir sempre onde esta agora (guardado pelo canto
+        do jogo mais perto dele)."""
+        pos = posicao_atual(self.prefs)
+        area = area_do_jogo(getattr(self, "_jogo", None))
+        if area is not None:
+            altura = getattr(self, "_altura", 100)
+            pos = posicao_pelo_canto(area, LARGURA, altura,
+                                     *posicao_na_tela(area, LARGURA, altura, pos))
+        self.prefs["fixa"] = dict(pos)
+        self.prefs["posicao"] = dict(self.prefs["fixa"])
+        salvar_prefs(self.prefs)
+        self.desenhar()
+
+    def soltar_posicao_fixa(self):
+        """Volta a abrir onde ficou por ultimo."""
+        self.prefs.pop("fixa", None)
+        salvar_prefs(self.prefs)
+        self.desenhar()
+
     def recolher(self):
         self.prefs["recolhida"] = not self.prefs.get("recolhida")
         salvar_prefs(self.prefs)
@@ -1286,14 +1374,23 @@ class Sobreposicao(tk.Toplevel):
         self.after(150, self.desenhar)
 
     def _comecar_arrasto(self, e):
-        self._arrasto = (e.x_root, e.y_root, self.prefs["dx"], self.prefs["dy"])
+        area = area_do_jogo(self._jogo)
+        if area is None:
+            return
+        xy = posicao_na_tela(area, LARGURA, getattr(self, "_altura", 100),
+                             posicao_atual(self.prefs))
+        self._arrasto = (e.x_root, e.y_root) + xy
 
     def _arrastar(self, e):
         if not self._arrasto:
             return
-        x0, y0, dx, dy = self._arrasto
-        self.prefs["dx"] = dx + (e.x_root - x0)
-        self.prefs["dy"] = dy + (e.y_root - y0)
+        area = area_do_jogo(self._jogo)
+        if area is None:
+            return
+        mx, my, x, y = self._arrasto
+        self.prefs["posicao"] = posicao_pelo_canto(
+            area, LARGURA, getattr(self, "_altura", 100),
+            x + (e.x_root - mx), y + (e.y_root - my))
         self._posicionar(forcar=True)
 
     def _soltar(self, _e):
@@ -1306,7 +1403,8 @@ class Sobreposicao(tk.Toplevel):
         area = area_do_jogo(self._jogo)
         if area is None:
             return
-        x, y = posicao_do_painel(area, LARGURA, self.prefs["dx"], self.prefs["dy"])
+        x, y = posicao_na_tela(area, LARGURA, getattr(self, "_altura", 100),
+                               posicao_atual(self.prefs))
         if forcar or (x, y) != getattr(self, "_xy", None):
             self._xy = (x, y)
             self.geometry(f"{LARGURA}x{getattr(self, '_altura', 100)}+{x}+{y}")
@@ -1440,3 +1538,25 @@ def desligar(app):
 
 def ligada():
     return bool(ler_prefs().get("ligada"))
+
+
+def onde_comeca(prefs=None):
+    """Texto para Minha conta: onde o painel abre."""
+    fixa = posicao_valida((prefs or ler_prefs()).get("fixa") or {})
+    if not fixa:
+        return "Começa onde ficou por último (arraste e aperte 📌 para fixar)."
+    return f"Começa na posição fixada ({NOMES_DOS_CANTOS[fixa['canto']]})."
+
+
+def soltar_posicao_fixa(app):
+    """Tira a posicao fixada (no painel aberto, ou so no arquivo)."""
+    atual = getattr(app, "_sobreposicao", None)
+    try:
+        if atual is not None and atual.winfo_exists():
+            atual.soltar_posicao_fixa()
+            return
+    except tk.TclError:
+        pass
+    prefs = ler_prefs()
+    prefs.pop("fixa", None)
+    salvar_prefs(prefs)
