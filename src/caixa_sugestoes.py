@@ -38,6 +38,7 @@ class CaixaDeEntradaMixin:
         self.menu_status = None       # criado so para o admin
         self.salvando = False         # salvar/apagar em andamento
         self._erro_caixa = ""
+        self._erro_acao = ""          # salvar/apagar de um relato ja fechado
         self._erro_prints = ""
         self._aviso_caixa, self._aviso_caixa_erro = "", False
         self._pedido_caixa = 0        # so a lista mais recente vale
@@ -104,12 +105,14 @@ class CaixaDeEntradaMixin:
     def _esquecer_caixa(self):
         """A conta deixou de ser admin: nada da caixa fica guardado."""
         self.caixa_lista = None
+        self._erro_acao = ""
         self._fechar()
 
     # ------------------------------------------------------------- acoes
     def filtrar(self, status):
         self.filtro = status
         self.caixa_lista = None
+        self._erro_acao = ""
         self._fechar()
         self._atualizar_tela()
         self.carregar_caixa()
@@ -184,7 +187,8 @@ class CaixaDeEntradaMixin:
                 self._avisar_caixa("Salvo!", erro=False)
 
         self._mandar(
-            lambda: sugestoes.responder(sb, id_, status, resposta), salvo)
+            lambda: sugestoes.responder(sb, id_, status, resposta), salvo,
+            id_, item.get("codigo", ""), "salvar")
 
     def apagar_aberta(self):
         if self.aberta is None or self.salvando:
@@ -205,12 +209,13 @@ class CaixaDeEntradaMixin:
             if self._esta_aberta(id_):
                 self._fechar()
 
-        self._mandar(lambda: sugestoes.apagar(sb, id_), apagado)
+        self._mandar(lambda: sugestoes.apagar(sb, id_), apagado, id_,
+                     codigo, "apagar")
 
-    def _mandar(self, chamada, deu_certo):
+    def _mandar(self, chamada, deu_certo, id_, codigo, verbo):
         """Salvar/apagar em segundo plano; depois recarrega a caixa."""
         self.salvando = True
-        self._aviso_caixa = ""
+        self._aviso_caixa = self._erro_acao = ""
         self._atualizar_tela()
 
         def trabalho():
@@ -226,7 +231,14 @@ class CaixaDeEntradaMixin:
             if not ok:
                 erro = RuntimeError("caixa")
             if erro is not None:
-                self._avisar_caixa(sugestoes.mensagem_do_erro(erro))
+                mensagem = sugestoes.mensagem_do_erro(
+                    erro, f"Não deu para {verbo} agora (sem internet?).")
+                if self._esta_aberta(id_):
+                    self._avisar_caixa(mensagem)
+                else:
+                    # o relato fechou: o aviso fica na caixa, com o codigo
+                    self._erro_acao = f"#{codigo}: {mensagem}"
+                    self._atualizar_tela()
                 return
             deu_certo()
             self._atualizar_tela()
@@ -298,19 +310,21 @@ class CaixaDeEntradaMixin:
 
     def redesenhar(self, forcar=False):
         focada = str(self.tk.call("focus")) == str(self.caixa_resposta)
-        self._item_contador_resposta = self._item_eco_resposta = None
         super().redesenhar(forcar)
         if focada and self.aberta is not None:
             self.caixa_resposta.focus_set()
 
     # ------------------------------------------------------------ desenho
     def _desenhar_caixa(self, x, y, largura, lay):
+        # o canvas foi limpo: os itens antigos da resposta nao existem mais
+        self._item_contador_resposta = self._item_eco_resposta = None
         self._secao(x, y, "Caixa de entrada", lay)
         y = self._desenhar_filtro(x, y + lay.f(28), largura, lay) + lay.f(12)
-        if self._erro_caixa:
-            item = self._texto(x, y, self._erro_caixa, lay.f(13), "#fb7185",
-                               width=largura)
-            y = self.bbox(item)[3] + lay.f(10)
+        for erro in (self._erro_caixa, self._erro_acao):
+            if erro:
+                item = self._texto(x, y, erro, lay.f(13), "#fb7185",
+                                   width=largura)
+                y = self.bbox(item)[3] + lay.f(10)
         if not self.caixa_lista and self.aberta is None:
             vazio = ("Carregando..." if self.caixa_lista is None else
                      "Nada por aqui.")

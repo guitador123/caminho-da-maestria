@@ -107,14 +107,14 @@ def validar(tipo: str, texto: str, prints: list) -> str:
     return ""
 
 
-def mensagem_do_erro(erro: Exception) -> str:
-    """Traduz o erro de uma chamada para a tela."""
+def mensagem_do_erro(erro: Exception, generico: str = _ERRO_GENERICO) -> str:
+    """Traduz o erro de uma chamada para a tela; `generico` para o resto."""
     bruto = f"{getattr(erro, 'message', '')} {erro}"
     for codigo, mensagem in _ERROS_DO_BANCO.items():
         if codigo in bruto:
             return mensagem
     falha("guia Sugestao", erro)
-    return _ERRO_GENERICO
+    return generico
 
 
 # ---------------------------------------------------------------- chamadas --
