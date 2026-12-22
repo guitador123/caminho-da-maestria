@@ -70,25 +70,43 @@ def _vidro(largura, altura, raio, alfa=170):
     return img
 
 
+COR_PONTO = "#ef4444"    # o pontinho de novidade numa guia
+
+
 class BarraAbas:
     """A barra de guias num canvas (tag "abas"), fixa no topo da vista."""
 
     TAG = "abas"
 
-    def __init__(self, canvas, ao_trocar):
+    def __init__(self, canvas, ao_trocar, novidades=None):
         self.canvas = canvas
         self.ao_trocar = ao_trocar
         self._fotos = {}
         self._topo = 0.0          # canvasy(0) quando foi desenhada
         self.itens_texto = {}     # chave -> item do texto (testes)
         self.ativa = None
+        # chaves com pontinho; o app passa o MESMO conjunto a todas as barras
+        self.novidades = set() if novidades is None else novidades
+        self.itens_ponto = {}     # chave -> item do pontinho (testes)
+        self._lay = None
+
+    def atualizar(self):
+        """Redesenha a barra ja desenhada (mudou uma novidade)."""
+        if self._lay is None:
+            return
+        try:
+            self.desenhar(self._lay, self.ativa)
+        except tk.TclError:
+            pass                      # janela ja fechada
 
     def desenhar(self, lay, ativa):
         """Desenha (ou redesenha) a barra com a guia `ativa` em destaque."""
         canvas = self.canvas
         canvas.delete(self.TAG)
         self.itens_texto = {}
+        self.itens_ponto = {}
         self.ativa = ativa
+        self._lay = lay
         tamanho = lay.f(14)
         fonte_ativa = ("Segoe UI", tamanho, "bold")
         fonte = ("Segoe UI", tamanho, "normal")
@@ -130,6 +148,12 @@ class BarraAbas:
                 fill=TEXTO if chave == ativa else TEXTO_INATIVO,
                 anchor="center", tags=(self.TAG, tag))
             self.itens_texto[chave] = texto
+            if chave in self.novidades:
+                raio = lay.f(4)
+                cx, cy = x + largura - lay.f(10), y0 + margem + lay.f(9)
+                self.itens_ponto[chave] = canvas.create_oval(
+                    cx - raio, cy - raio, cx + raio, cy + raio,
+                    fill=COR_PONTO, outline="", tags=(self.TAG, tag))
             if chave != ativa:
                 canvas.tag_bind(tag, "<Enter>", lambda e, c=chave, f=fundo, t=texto:
                                 self._hover(c, f, t, True))
@@ -182,7 +206,8 @@ class PaginaBase(tk.Canvas):
         self._tamanho = (0, 0)
         self._job = None
         self._item_arte = None
-        self.barra = BarraAbas(self, app.ir_para)
+        self.barra = BarraAbas(self, app.ir_para,
+                               getattr(app, "_novidades_guias", None))
         self._rolagem = RolagemSuave(self, ao_mover=self._fixar)
         self.bind("<MouseWheel>", lambda e: self._rolagem.roda(e.delta))
         self.bind("<Configure>", self._ao_redimensionar)

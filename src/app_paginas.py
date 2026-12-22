@@ -41,7 +41,11 @@ class PaginasMixin:
     def _iniciar_paginas(self):
         self.pagina_atual = "maestria"
         self._paginas = {}
-        self._barra_maestria = BarraAbas(self.canvas, self.ir_para)
+        # guias com pontinho (o mesmo conjunto em todas as barras)
+        self._novidades_guias = set()
+        self._versao_novidade = 0
+        self._barra_maestria = BarraAbas(self.canvas, self.ir_para,
+                                         self._novidades_guias)
         # Esc volta para a Maestria
         self.bind("<Escape>", lambda e: self.ir_para("maestria"), add="+")
 
@@ -60,6 +64,21 @@ class PaginasMixin:
         barra = getattr(self, "_barra_maestria", None)
         if barra is not None:
             barra.fixar()
+
+    # ----------------------------------------------- pontinho de novidade
+    def _novidade_sugestao(self, ligado):
+        """Liga/desliga o pontinho da guia Sugestao e redesenha as barras."""
+        # quem perguntou ao banco antes disto ficou com a resposta velha
+        self._versao_novidade += 1
+        if ligado == ("sugestao" in self._novidades_guias):
+            return
+        if ligado:
+            self._novidades_guias.add("sugestao")
+        else:
+            self._novidades_guias.discard("sugestao")
+        self._barra_maestria.atualizar()
+        for pagina in self._paginas.values():
+            pagina.barra.atualizar()
 
     # ------------------------------------------------------------ trocar
     def _pagina(self, chave):

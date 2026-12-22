@@ -24,6 +24,7 @@ from dados_app import _ordenar_colunas, _rotular_colunas
 from opcoes import coluna_banco
 from registro import falha
 import cache_local
+import sugestoes
 from supabase_db import (
     carregar_acessorios_titulo,
     carregar_pecas_void,
@@ -132,6 +133,7 @@ class SalvamentoMixin:
         try:
             if dados.get("erro") is not None:
                 raise dados["erro"]
+            self._consultar_novidade_sugestao()
             nota_estrutura = dados.get("nota_estrutura", "")
             personagens = dados.get("personagens")
             if not personagens:
@@ -191,6 +193,35 @@ class SalvamentoMixin:
             falha("[Supabase] carregar a conta", e)
             messagebox.showerror("Erro Supabase", str(e))
             self.status("Erro ao conectar com Supabase")
+
+    def _consultar_novidade_sugestao(self):
+        """Tem resposta nova nas sugestoes? Pergunta em segundo plano e
+        acende o pontinho da guia. Falhou: fica sem ponto (so no log)."""
+        if not getattr(self, "usar_supabase", False) \
+                or getattr(self, "offline", False):
+            return
+        em_segundo_plano = getattr(self, "_em_segundo_plano", None)
+        if em_segundo_plano is None:
+            return                    # app sem segundo plano (testes)
+        try:
+            sb = self.supabase
+            versao = getattr(self, "_versao_novidade", 0)
+
+            def consultar_novidade_sugestao():
+                try:
+                    return sugestoes.tem_novidade(sb)
+                except Exception as erro:
+                    falha("[Sugestao] consultar novidade", erro)
+                    return False
+
+            def ao_terminar(ok, tem):
+                # a guia foi aberta no meio do caminho: a resposta e velha
+                if ok and versao == getattr(self, "_versao_novidade", 0):
+                    self._novidade_sugestao(bool(tem))
+
+            em_segundo_plano(consultar_novidade_sugestao, ao_terminar)
+        except Exception as erro:
+            falha("[Sugestao] consultar novidade", erro)
 
     # ----------------------------------------------------- salvar Supabase --
     def salvar(self):

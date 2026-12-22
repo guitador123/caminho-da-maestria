@@ -149,19 +149,25 @@ class PaginaSugestao(PaginaBase):
         def trabalho():
             lista = sugestoes.minhas(sb)
             # o resto nao pode esconder a lista se falhar
-            admin = None
+            admin, vistas = None, False
             try:
                 admin = sugestoes.sou_admin(sb)
                 sugestoes.marcar_vistas(sb)
+                vistas = True
             except Exception as erro:
                 falha("[Sugestao] conferir admin/marcar vistas", erro)
-            return lista, admin
+            return lista, admin, vistas
 
         def ao_terminar(ok, resultado):
+            # ja foi marcado no banco, mesmo que esta carga esteja velha
+            if ok and resultado[2]:
+                desligar = getattr(self.app, "_novidade_sugestao", None)
+                if desligar is not None:
+                    desligar(False)
             if pedido != self._pedido:
                 return
             if ok:
-                lista, admin = resultado
+                lista, admin, _vistas = resultado
                 self._novos.update(i.get("codigo") for i in lista
                                    if i.get("novidade"))
                 for item in lista:
