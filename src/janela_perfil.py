@@ -180,6 +180,15 @@ class JanelaPerfil(ctk.CTkToplevel):
         self.botao_guilda.pack(side="left", padx=(8, 0))
         self.after(120, self._mostrar_guilda)
 
+        # --- senha atual (para trocar o e-mail ou a senha) ----------------
+        # com a entrada direta, quem abre o app nao digitou a senha
+        self._secao(rolagem, "SENHA ATUAL (para trocar o e-mail ou a senha)")
+        self.entrada_atual = ctk.CTkEntry(
+            rolagem, height=38, corner_radius=8, fg_color=CORES["painel"],
+            border_color=CORES["painel_borda"], text_color=CORES["texto"],
+            show="*", font=ctk.CTkFont(size=14))
+        self.entrada_atual.pack(fill="x", padx=4)
+
         # --- e-mail -------------------------------------------------------
         self._secao(rolagem, "E-MAIL")
         linha_email = ctk.CTkFrame(rolagem, fg_color="transparent")
@@ -197,7 +206,7 @@ class JanelaPerfil(ctk.CTkToplevel):
                       command=self._trocar_email).pack(side="left", padx=(8, 0))
 
         # --- senha --------------------------------------------------------
-        self._secao(rolagem, "SENHA")
+        self._secao(rolagem, "NOVA SENHA")
         linha_senha = ctk.CTkFrame(rolagem, fg_color="transparent")
         linha_senha.pack(fill="x", padx=4)
         self.entrada_senha = ctk.CTkEntry(linha_senha, height=38, corner_radius=8,
@@ -493,15 +502,39 @@ class JanelaPerfil(ctk.CTkToplevel):
             lambda: db.entrar_na_guilda(self.app.supabase, codigo),
             ao_terminar)
 
+    def _senha_atual_ok(self):
+        """Confere a senha atual com o Supabase; a mensagem vai na janela."""
+        atual = self.entrada_atual.get()
+        if not atual:
+            self.erro_var.set("Digite a senha atual para fazer essa troca.")
+            self.entrada_atual.focus_set()
+            return False
+        import auth
+        import cache_local
+        from login import mensagem_erro
+        try:
+            auth.conferir_senha(self.app.email_usuario, atual)
+        except Exception as erro:
+            falha("conferir a senha atual", erro)
+            texto = ("Sem internet: tente de novo depois."
+                     if cache_local.eh_erro_de_rede(erro) else mensagem_erro(erro))
+            self.erro_var.set("A senha atual não confere."
+                              if texto == "E-mail ou senha incorretos." else texto)
+            return False
+        return True
+
     def _trocar_email(self):
         email = (self.email_var.get() or "").strip()
         if "@" not in email:
             self.erro_var.set("Informe um e-mail valido.")
             return
+        if not self._senha_atual_ok():
+            return
         erro = db.trocar_email(self.app.supabase, email)
         if erro:
             self.erro_var.set(f"Erro ao trocar o e-mail: {erro}")
             return
+        self.entrada_atual.delete(0, "end")
         self.erro_var.set("")
         self.status_var.set("E-mail alterado. Confirme o novo e-mail.")
 
@@ -510,11 +543,16 @@ class JanelaPerfil(ctk.CTkToplevel):
         if len(senha) < 6:
             self.erro_var.set("A senha precisa ter pelo menos 6 caracteres.")
             return
+        if not self._senha_atual_ok():
+            return
         erro = db.trocar_senha(self.app.supabase, senha)
         if erro:
             self.erro_var.set(f"Erro ao trocar a senha: {erro}")
             return
+        import cache_local
+        cache_local.nova_senha(self.app.user_id, senha)
         self.entrada_senha.delete(0, "end")
+        self.entrada_atual.delete(0, "end")
         self.erro_var.set("")
         self.status_var.set("Senha alterada.")
 

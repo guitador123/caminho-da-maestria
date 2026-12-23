@@ -100,6 +100,42 @@ def entrar(email, senha):
                                                     offline=True)
 
 
+class SessaoVencida(RuntimeError):
+    """O token guardado nao vale mais: precisa da senha uma vez."""
+
+
+def entrar_direto(conta):
+    """Entra com o token guardado neste PC (cache_local.conta_direta), sem
+    senha. Devolve o mesmo que `entrar`; sem internet, a copia do PC."""
+    from types import SimpleNamespace
+    try:
+        sb, resp = auth.entrar_com_token(conta["refresh_token"])
+    except Exception as erro:
+        falha("[Login] entrada direta", erro)
+        if cache_local.eh_erro_de_rede(erro):
+            if cache_local.ler_copia(conta["user_id"]) is None:
+                raise RuntimeError("Sem conexão com a internet.") from None
+            usuario = SimpleNamespace(id=conta["user_id"], email=conta["email"])
+            return auth.get_supabase(), SimpleNamespace(
+                user=usuario, session=None, offline=True)
+        # so o servidor dizendo que o token nao vale apaga o token (e nao
+        # uma falha passageira dele)
+        if getattr(erro, "status", None) in (400, 401, 403):
+            cache_local.apagar_token(conta["user_id"])
+            raise SessaoVencida("Sua entrada direta venceu. Digite a senha "
+                                "uma vez para continuar.") from None
+        raise RuntimeError("Não deu para entrar direto agora. Tente de novo "
+                           "ou digite a senha.") from None
+    user = getattr(resp, "user", None)
+    if user is None or str(user.id) != str(conta["user_id"]):
+        cache_local.apagar_token(conta["user_id"])
+        raise SessaoVencida("Digite a senha para entrar.")
+    # o token muda a cada uso: guarda o novo antes de qualquer outra coisa
+    cache_local.atualizar_token(
+        user.id, getattr(getattr(resp, "session", None), "refresh_token", None))
+    return sb, resp
+
+
 def _ler_prefs():
     """Preferencias locais (conta memorizada)."""
     try:
@@ -166,7 +202,8 @@ class LoginApp(ctk.CTk):
         # as caixas de selecao ("Mostrar senha" / "Memorizar conta") sao
         # desenhadas no canvas: o CTkCheckBox pintaria um retangulo cinza
         # (fundo transparente resolve para a cor da janela)
-        self._checks = {"mostrar": False, "memorizar": False}
+        self._checks = {"mostrar": False, "memorizar": False, "direto": False}
+        self._direta = None             # a conta entrando sem senha agora
 
     def _campo(self, placeholder, show=None):
         entrada = ctk.CTkEntry(self, placeholder_text=placeholder, height=38,
@@ -341,7 +378,7 @@ class LoginApp(ctk.CTk):
         altura_label = 17
         altura_campo = 38
         gap_campo = 10
-        altura_check = 26
+        altura_check = 26 * 2            # duas linhas de caixas
         altura_botao = 46
         altura_link = 24
 
@@ -379,6 +416,8 @@ class LoginApp(ctk.CTk):
         if tem_checks:
             self._desenhar_check("mostrar", x, y + 4, "Mostrar senha")
             self._desenhar_check("memorizar", x + 165, y + 4, "Memorizar conta")
+            self._desenhar_check("direto", x, y + 30,
+                                 "Entrar direto neste computador")
             y += altura_check + 12
 
         # --- botao principal (gradiente na cor de destaque) --------------
@@ -426,6 +465,7 @@ class LoginApp(ctk.CTk):
         if chave not in ("entrar", "conta", "recuperar"):
             chave = "entrar"
         self.modo = chave
+        self._direta = None             # mexeu no formulario: nao entra sozinho
         self.title(f"Caminho da Maestria - {INVERSO[chave]}")
         self._aplicar_icone()
         self._montar_formulario()
@@ -497,6 +537,11 @@ class LoginApp(ctk.CTk):
         self._checks[chave] = not self._checks.get(chave, False)
         if chave == "mostrar":
             self._alternar_senha()
+        elif chave == "direto":
+            if self._checks["direto"]:
+                self._checks["memorizar"] = True      # um depende do outro
+            else:
+                cache_local.desligar_direto()
         else:
             self._alternar_memorizar()
         self._montar_formulario()
@@ -510,6 +555,9 @@ class LoginApp(ctk.CTk):
     def _alternar_memorizar(self):
         """Desmarcar 'memorizar conta' apaga a conta salva."""
         if not self._checks.get("memorizar", False):
+            if self._checks["direto"]:
+                self._checks["direto"] = False
+                cache_local.desligar_direto()
             prefs = _ler_prefs()
             prefs.pop("email", None)
             prefs["lembrar"] = False
@@ -624,7 +672,8 @@ class LoginApp(ctk.CTk):
             if user is not None:
                 cache_local.memorizar_conta(
                     email, user.id, self.ent_senha.get(),
-                    getattr(sessao, "refresh_token", None))
+                    getattr(sessao, "refresh_token", None),
+                    direto=self._checks["direto"])
         else:
             prefs.pop("email", None)
             prefs["lembrar"] = False
@@ -728,7 +777,73 @@ class LoginApp(ctk.CTk):
         if prefs.get("lembrar", True):
             self.ent_email.insert(0, email)
             self._checks["memorizar"] = True
+            self._checks["direto"] = cache_local.conta_direta() is not None
             self._montar_formulario()
+
+    # --------------------------------------------------- entrada direta ----
+    def _comecar_entrada_direta(self, busca=None):
+        """Com "Entrar direto" ligado, entra sozinho depois de um instante
+        (da tempo de clicar em "Usar outra conta")."""
+        conta = cache_local.conta_direta()
+        if not conta:
+            return False
+        if not conta["refresh_token"]:
+            self._aviso("Digite a senha uma vez para voltar a entrar direto.",
+                        cor="#f1c40f")
+            return False
+        self._direta = conta
+        self._mostrar_entrando(conta["email"])
+        self.after(700, lambda: self._entrar_direto(busca, 27))
+        return True
+
+    def _mostrar_entrando(self, email):
+        self._limpar_formulario()
+        self.canvas.delete("formulario")
+        centro = sum(tl.COLUNA) / 2
+        y = (tl.FORM_TOPO + tl.FORM_BASE) / 2 - 50
+        self.canvas.create_text(centro, y, text="Entrando como",
+                                font=self._fonte(14), fill=tl.CORES["suave"],
+                                tags="formulario")
+        self.canvas.create_text(centro, y + 30, text=email,
+                                font=self._fonte(16, "bold"), fill="#ffffff",
+                                width=tl.COLUNA[1] - tl.COLUNA[0],
+                                justify="center", tags="formulario")
+        item = self.canvas.create_text(centro, y + 86, text="Usar outra conta",
+                                       font=self._fonte(13, "bold"),
+                                       fill=tl._variar(self.destaque, 1.18),
+                                       tags=("hit", "link", "formulario"))
+        self.canvas.tag_bind(item, "<Button-1>",
+                             lambda e: self._cancelar_direto())
+
+    def _cancelar_direto(self, aviso="", cor=tl.CORES["erro"]):
+        """Volta para o formulario (a entrada direta continua ligada)."""
+        self.mostrar_modo("Entrar")
+        self.ent_senha.focus_set()
+        if aviso:
+            self._aviso(aviso, cor=cor)
+
+    def _entrar_direto(self, busca, tentativas):
+        """Espera a busca de versao nova (ate ~6 s): se houver, o login fecha
+        para atualizar, e o token so e usado na versao nova."""
+        conta = self._direta
+        if conta is None or not self._viva():
+            return
+        if busca is not None and not busca.pronto() and tentativas > 0:
+            self.after(200, lambda: self._entrar_direto(busca, tentativas - 1))
+            return
+        if busca is not None and busca.tem_nova():
+            return                                # _vigiar_atualizacao fecha
+        self.update_idletasks()
+        try:
+            resultado = entrar_direto(conta)
+        except SessaoVencida as erro:
+            return self._cancelar_direto(str(erro), "#f1c40f")
+        except Exception as erro:
+            return self._cancelar_direto(mensagem_erro(erro))
+        sb, resp = resultado
+        if getattr(resp, "offline", False):
+            self.resultado["offline"] = True
+        self._abrir_app(resp.user, sb)
 
 
 # ---------------------------------------------------------------------------
@@ -759,6 +874,7 @@ def abrir_aplicativo():
     resultado = {}
     janela = LoginApp(resultado)
     janela._aplicar_conta_memorizada()
+    janela._comecar_entrada_direta(busca)
     if busca is not None:
         janela._vigiar_atualizacao(busca)
     janela.mainloop()

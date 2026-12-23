@@ -17,10 +17,13 @@ Fica em %LOCALAPPDATA%\\Caminho da Maestria\\offline\\ (junto do log):
 
   contas.bin       as contas MEMORIZADAS neste PC, protegidas pelo Windows
                    (DPAPI: so este usuario do Windows abre o arquivo):
-                     {email: {"user_id", "verificador", "refresh_token"}}
+                     {email: {"user_id", "verificador", "refresh_token",
+                              "direto"}}
                    "verificador" e um hash PBKDF2 da senha (nunca a senha):
                    confere a senha no login offline. "refresh_token"
-                   reabre a sessao do Supabase quando a internet volta.
+                   reabre a sessao do Supabase quando a internet volta; com
+                   "direto" ("Entrar direto neste computador", so uma conta
+                   por vez), reabre tambem na abertura, sem pedir a senha.
 
 So contas com "Memorizar conta" marcado entram offline; desmarcar apaga a
 conta deste arquivo.
@@ -197,12 +200,21 @@ def _normal(email):
 
 
 # ------------------------------------------------- contas memorizadas ----
-def memorizar_conta(email, user_id, senha, refresh_token=None):
-    """Guarda a conta para entrar offline (depois de um login com internet)."""
+def memorizar_conta(email, user_id, senha, refresh_token=None, direto=None):
+    """Guarda a conta para entrar offline (depois de um login com internet).
+    `direto`: entrar sem senha na abertura (None = deixa como estava)."""
     contas = _ler_contas()
+    antes = contas.get(_normal(email)) or {}
+    if direto is None:
+        direto = (antes.get("user_id") == str(user_id)
+                  and bool(antes.get("direto")))
+    else:
+        for outra in contas.values():         # so uma conta por computador
+            outra.pop("direto", None)
     contas[_normal(email)] = {"user_id": str(user_id),
                               "verificador": _verificador(senha),
-                              "refresh_token": refresh_token or ""}
+                              "refresh_token": refresh_token or "",
+                              "direto": bool(direto)}
     return _gravar_contas(contas)
 
 
@@ -211,6 +223,44 @@ def esquecer_conta(email):
     contas = _ler_contas()
     if contas.pop(_normal(email), None) is not None:
         _gravar_contas(contas)
+
+
+def conta_direta():
+    """A conta que entra sem senha: {"email", "user_id", "refresh_token"} ou
+    None. O token vem "" se deixou de valer (a pessoa digita a senha)."""
+    for email, conta in _ler_contas().items():
+        if conta.get("direto"):
+            return {"email": email, "user_id": conta.get("user_id"),
+                    "refresh_token": conta.get("refresh_token") or ""}
+    return None
+
+
+def desligar_direto():
+    """'Entrar direto' desmarcado: volta a pedir a senha."""
+    contas = _ler_contas()
+    if any([conta.pop("direto", None) for conta in contas.values()]):
+        _gravar_contas(contas)
+
+
+def apagar_token(user_id, desligar=False):
+    """O token nao vale mais (ou a pessoa saiu da conta: `desligar`). O login
+    offline com a senha continua."""
+    contas = _ler_contas()
+    for conta in contas.values():
+        if conta.get("user_id") == str(user_id):
+            conta["refresh_token"] = ""
+            if desligar:
+                conta.pop("direto", None)
+    _gravar_contas(contas)
+
+
+def nova_senha(user_id, senha):
+    """A senha mudou: o login offline passa a conferir a nova."""
+    contas = _ler_contas()
+    for conta in contas.values():
+        if conta.get("user_id") == str(user_id):
+            conta["verificador"] = _verificador(senha)
+            _gravar_contas(contas)
 
 
 def conta_memorizada(email):

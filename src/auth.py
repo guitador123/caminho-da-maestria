@@ -24,6 +24,27 @@ def login(email: str, password: str):
     return sb, resp
 
 
+def entrar_com_token(refresh_token: str):
+    """Reabre a sessao guardada neste PC. (client_com_sessao, resposta_auth)."""
+    sb = get_supabase()
+    return sb, sb.auth.refresh_session(refresh_token)
+
+
+def conferir_senha(email: str, password: str):
+    """Levanta erro se a senha nao e a da conta (a sessao aberta para isso e
+    fechada em seguida; a do app continua)."""
+    sb, _resp = login(email, password)
+    sair(sb)
+
+
+def sair(sb: Client):
+    """Encerra so a sessao deste PC (o padrao do Supabase derruba todas)."""
+    try:
+        sb.auth.sign_out({"scope": "local"})
+    except Exception:
+        falha("sair da conta (sign_out)")
+
+
 def cadastro(email: str, password: str, username: str):
     """Cria conta. Retorna (client, resposta_auth).
 

@@ -1081,10 +1081,11 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         """Sai da conta (volta para a tela de login)."""
         try:
             self.status("Saindo da conta...")
-            try:
-                self.supabase.auth.sign_out()
-            except Exception:
-                falha("sair da conta (sign_out)")
+            import auth
+            import cache_local
+            auth.sair(self.supabase)
+            # a proxima abertura pede a senha
+            cache_local.apagar_token(self.user_id, desligar=True)
             self.destroy()
         except Exception as erro:
             falha("[Perfil] logout", erro)
