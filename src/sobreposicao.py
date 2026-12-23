@@ -54,6 +54,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageTk
 
 from registro import falha
+from sobreposicao_visual import VisualNaTelaMixin
 
 ARQUIVO = "sobreposicao.json"
 TITULO_DO_JOGO = re.compile(r"^\s*grand\s*chase", re.I)
@@ -553,7 +554,7 @@ def aplicar_arvore_no_app(app, nome, nucleos, libertacao_aberta):
 
 
 # ------------------------------------------------------------- painel ----
-class Sobreposicao(tk.Toplevel):
+class Sobreposicao(VisualNaTelaMixin, tk.Toplevel):
     """O painel por cima do jogo."""
 
     def __init__(self, app, prefs=None):
@@ -601,6 +602,7 @@ class Sobreposicao(tk.Toplevel):
         self._lido = {}
         self._lido_antes = {}
         self._ignorado = {}
+        self._iniciar_visual()           # Visual Chase (item 39)
         self._andar = {}                 # Void: o andar escolhido (botao direito)
         self._previa = None              # o texto da previa do andar
         self._icone = None               # fase 3: o icone do canto do jogo
@@ -760,6 +762,8 @@ class Sobreposicao(tk.Toplevel):
         for chave in VALORES_DA_CONTA:
             if self._lido.get(chave) is not None:
                 y = self._desenhar_valor(y, chave)
+        if self._visual:
+            y = self._desenhar_visual_lido(y)
         if self._leitura:
             y = self._desenhar_leitura(y, dados)
         if self._arvore:
@@ -1441,6 +1445,7 @@ class Sobreposicao(tk.Toplevel):
                 if self._ciclo % CICLOS_DO_STATUS == 0:
                     self._conferir_status(area)
                     self._conferir_arvore(area)
+                    self._conferir_visual(area)
                 if self._ciclo % CICLOS_DO_ICONE == 0:
                     self._conferir_personagem(area)
                     for chave in VALORES_DA_CONTA:
