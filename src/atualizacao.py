@@ -397,16 +397,24 @@ def _agendar_troca(novos, copiar=True, abrir=None, limpar=None):
     if abrir is None:
         abrir = f'start "" "{exe}"'
     if copiar:
-        # /XF: o /MIR apagaria da pasta do programa tudo que nao veio no
-        # zip, inclusive os logs (que ficam nessa mesma pasta no .exe)
-        copia = (f'robocopy "{novos}" "{destino}" /MIR /XF login_prefs.json '
-                 "*.log *.log.1 /NFL /NDL /NJH /NJS /NP >nul\r\n"
-                 "if errorlevel 8 (\r\n"
-                 "    set /a tentativas+=1\r\n"
-                 "    if !tentativas! GEQ 5 goto :falhou\r\n"
-                 "    ping 127.0.0.1 -n 3 >nul\r\n"
-                 "    goto :copia\r\n"
-                 ")\r\n")
+        # o programa e instalado em %LOCALAPPDATA%\\Caminho da Maestria, a
+        # MESMA pasta das preferencias, da copia offline e das contas
+        # memorizadas. Por isso o /MIR (que apaga o que nao veio no zip) so
+        # vale dentro de _internal; na raiz os arquivos sao so copiados.
+        # (ate a 2.10.0 o /MIR era na raiz: cada atualizacao desligava a
+        # sobreposicao e apagava a pasta offline)
+        comum = "/NFL /NDL /NJH /NJS /NP >nul\r\nif errorlevel 8 goto :de_novo\r\n"
+        copia = (f'robocopy "{novos}\\_internal" "{destino}\\_internal" /MIR '
+                 + comum
+                 + f'robocopy "{novos}" "{destino}" /XF login_prefs.json '
+                 "*.log *.log.1 " + comum
+                 + "goto :copiou\r\n"
+                 ":de_novo\r\n"
+                 "set /a tentativas+=1\r\n"
+                 "if !tentativas! GEQ 5 goto :falhou\r\n"
+                 "ping 127.0.0.1 -n 3 >nul\r\n"
+                 "goto :copia\r\n"
+                 ":copiou\r\n")
         limpeza = f'rmdir /s /q "{limpar or novos}" >nul 2>&1\r\n'
     else:
         copia = ""
