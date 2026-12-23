@@ -54,10 +54,13 @@ class OfflineMixin:
 
     # ------------------------------------------------------ a copia ----
     def _perfil_para_copia(self):
-        return {"nick": self.perfil_nick,
-                "avatar": self.perfil_personagem or self.perfil_avatar or "",
-                "missao_rapida": bool(self.missao_rapida),
-                "missao_rapida_personagem": self.ultimo_personagem_missao}
+        perfil = {"nick": self.perfil_nick,
+                  "avatar": self.perfil_personagem or self.perfil_avatar or "",
+                  "missao_rapida": bool(self.missao_rapida),
+                  "missao_rapida_personagem": self.ultimo_personagem_missao}
+        if getattr(self, "_visual_lido", False):
+            perfil["visual_chase"] = self.visual_chase
+        return perfil
 
     def _guardar_copia(self, pendente, dados=None, originais=False):
         """Grava a copia da conta neste PC (pendente = falta enviar)."""

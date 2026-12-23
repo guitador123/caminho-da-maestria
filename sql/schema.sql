@@ -332,6 +332,7 @@ create table if not exists public.user_profiles (
   missao_rapida_personagem text,
   nick text,
   avatar text,
+  visual_chase jsonb,
   constraint user_profiles_username_key UNIQUE (username),
   constraint user_profiles_pkey PRIMARY KEY (id)
 );

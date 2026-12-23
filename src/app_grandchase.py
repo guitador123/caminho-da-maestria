@@ -23,6 +23,7 @@ import customtkinter as ctk
 from supabase_db import get_supabase
 from opcoes import coluna_banco, chave_semanal
 import tema_visual as tv
+import visual_chase
 import caminhos
 from registro import falha, registrar
 from card_personagem import (CardPersonagem, LARGURA as CARD_LARGURA,
@@ -40,6 +41,7 @@ from app_evolucao import EvolucaoMixin        # pagina "Evolucao semanal"
 from app_offline import OfflineMixin          # copia local e sincronia
 from app_paginas import PaginasMixin          # guias: Maestria/Guilda/Evolucao
 from app_discord import DiscordMixin          # o bot do Discord salvou: atualiza
+from app_visual import VisualChaseMixin        # a faixa Visual Chase (39)
 from rolagem import RolagemSuave              # roda do mouse suave
 from dados_app import COLUNA_PET, STATUS_PERSONAGEM, _decimal
 from arvore_despertar import COLUNA_ARVORE, texto_limpo
@@ -90,6 +92,7 @@ _registrar = registrar
 class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
                     MissaoMixin, CartoesMixin, AtualizacaoMixin,
                     EvolucaoMixin, OfflineMixin, PaginasMixin, DiscordMixin,
+                    VisualChaseMixin,
                     ctk.CTk):
     def __init__(self, user=None, supabase=None, offline=False):
         super().__init__()
@@ -123,6 +126,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         self.missao_rapida = False
         self.nivel_chaser = NIVEL_CHASER_PADRAO
         self.colecao_cartas = 0           # 15.4: um valor por conta
+        self.visual_chase = visual_chase.normalizar(None)   # item 39
+        self._visual_lido = False
         self._aviso_nivel = ""
         self._painel_missao = None
         self.ultimo_personagem_missao = None
@@ -711,6 +716,9 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
             caixa, _linha, _coluna = tv.posicao_do_cartao(chave)
             self._desenhar_cartao(chave, titulo, subtitulo, caixa)
 
+        # --- a faixa do Visual Chase (embaixo dos cartoes) ---------------
+        self._desenhar_visual()
+
     def _desenhar_botao(self, chave, icone, rotulo, caixa, claro=False,
                         fundo=None, comando=None, cor_texto=None):
         """Botao desenhado no canvas (icone + texto) + area de clique.
@@ -1049,6 +1057,7 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
         try:
             if not dados:
                 return
+            self._aplicar_visual(dados)
             if dados.get("nick"):
                 self.perfil_nick = str(dados["nick"])
             if dados.get("avatar"):

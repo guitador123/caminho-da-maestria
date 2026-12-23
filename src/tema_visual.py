@@ -119,6 +119,9 @@ IMPORT_BOTOES = {
 
 CART_COLUNAS = [(56, 398), (410, 750), (762, 1100)]
 CART_LINHAS = [(452, 543), (555, 646), (658, 749)]
+# a faixa do Visual Chase (item 39, app_visual.py): embaixo dos cartoes, no
+# vao que era da busca (FILTROS_BUSCA hoje so marca o topo dos filtros)
+VISUAL_FAIXA = (56, 761, 1100, 913)
 
 # cartoes: (chave, titulo, subtitulo)
 CARDS = [

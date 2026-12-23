@@ -1542,7 +1542,8 @@ def ligada():
 
 def onde_comeca(prefs=None):
     """Texto para Minha conta: onde o painel abre."""
-    fixa = posicao_valida((prefs or ler_prefs()).get("fixa") or {})
+    prefs = ler_prefs() if prefs is None else prefs
+    fixa = posicao_valida(prefs.get("fixa") or {})
     if not fixa:
         return "Começa onde ficou por último (arraste e aperte 📌 para fixar)."
     return f"Começa na posição fixada ({NOMES_DOS_CANTOS[fixa['canto']]})."

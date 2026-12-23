@@ -12,6 +12,8 @@ a = Analysis(
     binaries=[],
     datas=[(os.path.join(SPECPATH, 'assets', 'background.jpg'), 'assets'),
            (os.path.join(SPECPATH, 'assets', 'login.png'), 'assets'),
+           # o emblema da faixa Visual Chase
+           (os.path.join(SPECPATH, 'assets', 'visual_chase.png'), 'assets'),
            (os.path.join(SPECPATH, 'assets', 'app.ico'), 'assets'),
            # o QR Code do Pix (imagem pronta do usuario)
            (os.path.join(SPECPATH, 'assets', 'qrcode-pix.png'), 'assets'),
