@@ -33,8 +33,8 @@ class FiltrosMixin:
              "pela quantidade selecionada."),
             ("progresso", "progresso", "Progresso incompleto",
              tv.FILTROS_PAINEL3, FILTRO_PROGRESSO,
-             "Marque um ou os dois; ao marcar ambos, aparecem personagens "
-             "incompletos nos dois."),
+             "Marque uma ou mais; com v\u00e1rias, aparecem os personagens "
+             "incompletos em todas."),
         ]
         for grupo, icone, titulo, caixa, opcoes, ajuda in grupos:
             self._desenhar_painel_filtro(grupo, icone, titulo, caixa,

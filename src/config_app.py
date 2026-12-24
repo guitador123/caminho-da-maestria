@@ -25,6 +25,7 @@ FILTRO_VOID = [
 FILTRO_PROGRESSO = [
     ("despertar", "Não completou o despertar"),
     ("libertacao", "Não completou a libertação"),
+    ("torre30", "Não completou a Torre (30/30)"),
 ]
 
 # Modos da Missao Rapida (apenas UM por vez)

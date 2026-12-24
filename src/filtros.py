@@ -17,10 +17,12 @@ Regras:
 
 Atencao a Torre das Ilusoes: o nome aparece nas DUAS abas. Na Geral e o
 andar do mes ("30 / 30"); na Semanais e "fez esta semana"
-(Verdadeiro/Falso). O filtro de masmorras usa SEMPRE a da Semanais.
+(Verdadeiro/Falso). O filtro de masmorras usa SEMPRE a da Semanais; o de
+progresso ("torre30") usa o andar da Geral.
 """
 
-from card_personagem import DUNGEONS as DUNGEONS_CARD, _fracao
+from card_personagem import (DUNGEONS as DUNGEONS_CARD, TORRE_MAX, _fracao,
+                             _inteiro)
 from dados_app import _coluna_dungeon_semanal, _num, _verdadeiro
 from opcoes import normalizar
 
@@ -64,10 +66,14 @@ def dados_filtro(df_geral, df_semanais, nome):
                        or geral.get("libertacao_epicos"))
         libertacao = (lib_nuc == 9 and lib_epi == 4)
 
+    # --- torre: o andar (o mesmo numero do card) ---
+    andar = _inteiro(geral.get("Torre Das Ilusões")
+                     or geral.get("torre_das_ilusoes"))
+
     return {"vazio_uni": vazio_uni, "vazio_apo": vazio_apo,
             "ataque": _num(geral.get("Poder") or geral.get("poder")),
             "mazmorras": mazmorras, "despertar": despertar,
-            "libertacao": libertacao}
+            "libertacao": libertacao, "torre30": andar >= TORRE_MAX}
 
 
 def _fez(mazmorras, chave):
