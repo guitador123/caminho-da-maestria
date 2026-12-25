@@ -159,8 +159,8 @@ a insígnia muda com o nível.
 
 ### E também
 
-- **Discord:** vincule a conta em **Minha conta** e use `/status` no servidor da
-  guilda para atualizar um personagem com um print.
+- **Discord (exclusivo da guilda Akkatsuki):** vincule a conta em **Minha conta** e
+  use `/status` no servidor da Akkatsuki para atualizar um personagem com um print.
 - **Sem internet:** com **Memorizar conta** marcado, o app abre com a cópia deste
   computador e envia as mudanças quando a conexão volta. Guilda e Ranking
   precisam de internet.
