@@ -20,7 +20,7 @@ Nada aqui trava o programa: se a internet cair, o GitHub estiver fora do
 ar ou der qualquer erro, o app abre normalmente.
 """
 
-import json
+import http.client
 import os
 import re
 import shutil
@@ -47,6 +47,16 @@ URL_DOWNLOAD = f"{SITE}/releases/latest/download/{NOME_ASSET}"
 ARQUIVO_VERSAO = os.path.join("assets", "versao.txt")
 TIMEOUT = 5           # segundos de espera pela rede (o app nao pode
                       # ficar segurado na tela de atualizacao)
+# o download (~70 MB) tem outra regra: a internet que engasga nao pode fazer
+# a pessoa ficar na versao antiga
+TIMEOUT_DOWNLOAD = 30     # segundos sem chegar NADA para contar uma falha
+FALHAS_SEGUIDAS = 5       # desiste depois de tantas falhas sem avancar
+TEMPO_MAXIMO = 20 * 60    # e nunca passa disto no total
+# a troca falhou: o app reabre com esta variavel e nao tenta de novo sozinho
+# (senao ficaria baixando, falhando e reabrindo sem parar)
+SEM_ATUALIZAR = "CM_SEM_ATUALIZAR"
+AVISO_TROCA_FALHOU = ("A atualização não terminou. Feche outras janelas do app "
+                      "e abra de novo.")
 
 
 # ------------------------------------------------------------- ferramentas
@@ -118,18 +128,61 @@ def versao_local():
         return ""
 
 
-def _pedir(url, destino=None):
-    """GET na API do GitHub (ou baixa o arquivo)."""
-    requisicao = urllib.request.Request(
-        url, headers={"User-Agent": "Caminho-da-Maestria",
-                      "Accept": "application/vnd.github+json"})
-    if destino:
-        with urllib.request.urlopen(requisicao, timeout=TIMEOUT) as resposta:
-            with open(destino, "wb") as arquivo:
-                shutil.copyfileobj(resposta, arquivo)
-        return True
-    with urllib.request.urlopen(requisicao, timeout=TIMEOUT) as resposta:
-        return json.loads(resposta.read().decode("utf-8"))
+def troca_falhou():
+    """O app foi reaberto porque a troca dos arquivos nao deu certo?"""
+    return bool(os.environ.get(SEM_ATUALIZAR))
+
+
+def _baixar(url, destino, progresso=None):
+    """Baixa o arquivo, continuando de onde parou quando a internet cai.
+
+    `progresso(feito, total)` e chamado a cada pedaco (total 0 = nao se sabe).
+    """
+    feito, total, marca, falhas = 0, 0, "", 0
+    limite = time.monotonic() + TEMPO_MAXIMO
+    while True:
+        cabecalhos = {"User-Agent": "Caminho-da-Maestria"}
+        # sem a marca (ETag) nao da para saber se o arquivo ainda e o mesmo
+        if feito and marca:
+            cabecalhos.update({"Range": f"bytes={feito}-", "If-Range": marca})
+        else:
+            feito = 0
+        try:
+            requisicao = urllib.request.Request(url, headers=cabecalhos)
+            with urllib.request.urlopen(
+                    requisicao, timeout=TIMEOUT_DOWNLOAD) as resposta:
+                if resposta.status != 206:
+                    feito = 0
+                marca = resposta.headers.get("ETag") or ""
+                falta = int(resposta.headers.get("Content-Length") or 0)
+                total = feito + falta if falta else 0
+                with open(destino, "ab" if feito else "wb") as arquivo:
+                    while True:
+                        pedaco = resposta.read(64 * 1024)
+                        if not pedaco:
+                            break
+                        arquivo.write(pedaco)
+                        feito += len(pedaco)
+                        falhas = 0
+                        if progresso:
+                            progresso(feito, total)
+                        if time.monotonic() > limite:
+                            break
+            if feito >= total:
+                return
+            raise ConnectionError(f"parou em {feito} de {total} bytes")
+        except (OSError, http.client.HTTPException) as erro:
+            codigo = getattr(erro, "code", 0)
+            if codigo == 416:                 # o pedaco pedido nao existe
+                feito = 0
+            elif 400 <= codigo < 500:
+                raise                         # ex.: 404: insistir nao adianta
+            falhas += 1
+            _registrar(f"download interrompido em {feito} bytes "
+                       f"(falha {falhas}): {type(erro).__name__}: {erro}")
+            if falhas >= FALHAS_SEGUIDAS or time.monotonic() > limite:
+                raise
+            time.sleep(2)
 
 
 def _atom(url):
@@ -313,7 +366,7 @@ def _assinatura_confere(url_zip, zip_arquivo, temporario):
     """Baixa o `<zip>.sig` e confere (Ed25519). False = NAO instalar."""
     sig_arquivo = os.path.join(temporario, "programa.zip.sig")
     try:
-        _pedir(url_zip + ".sig", sig_arquivo)
+        _baixar(url_zip + ".sig", sig_arquivo)
         with open(sig_arquivo, "r", encoding="ascii",
                   errors="replace") as arquivo:
             conteudo = arquivo.read(4096)
@@ -333,7 +386,7 @@ def _assinatura_confere(url_zip, zip_arquivo, temporario):
     return False
 
 
-def _atualizar_com_release():
+def _atualizar_com_release(progresso=None):
     """Baixa a ultima Release e troca os arquivos (depois de fechar)."""
     url, _sha = _ultima_release()
     if not url:
@@ -341,7 +394,7 @@ def _atualizar_com_release():
     temporario = tempfile.mkdtemp(prefix="cm_atualizacao_")
     try:
         zip_arquivo = os.path.join(temporario, "programa.zip")
-        _pedir(url, zip_arquivo)
+        _baixar(url, zip_arquivo, progresso)
         # SO instala se a assinatura bater com a chave publica embutida
         # (assim uma release falsa, mesmo no GitHub certo, e recusada)
         if not _assinatura_confere(url, zip_arquivo, temporario):
@@ -380,6 +433,55 @@ def _atualizar_com_release():
         return False
 
 
+# O script de troca. Os caminhos chegam por variaveis de ambiente (CM_*): o cmd
+# le o arquivo na codificacao antiga do Windows, e um caminho com acento (o
+# usuario "Joao" com til) virava outra pasta e a pessoa nunca atualizava.
+_TROCA = r"""
+set "MOTIVO=o pacote baixado nao tem o programa (antivirus?)"
+if not exist "%CM_NOVOS%\Caminho da Maestria.exe" goto :falhou
+:copia
+rem 1) a pasta nova inteira vai para o lado; 2) a troca e so de nome
+rem    (renomear falha se algo estiver em uso: nunca fica metade de cada)
+set "MOTIVO=nao deu para copiar a pasta _internal"
+robocopy "%CM_NOVOS%\_internal" "%CM_DESTINO%\_internal.novo" /MIR {opcoes}
+if errorlevel 8 goto :de_novo
+set "MOTIVO=arquivos do programa em uso (outra janela aberta ou antivirus)"
+rem sem _internal, a .antigo e a unica copia boa: nunca apagar
+if not exist "%CM_DESTINO%\_internal" goto :colocar
+if exist "%CM_DESTINO%\_internal.antigo" rmdir /s /q "%CM_DESTINO%\_internal.antigo" >nul 2>&1
+ren "%CM_DESTINO%\_internal" "_internal.antigo" >nul 2>&1 || goto :de_novo
+:colocar
+ren "%CM_DESTINO%\_internal.novo" "_internal" >nul 2>&1 || goto :desfazer
+robocopy "%CM_NOVOS%" "%CM_DESTINO%" /XF login_prefs.json *.log *.log.1 {opcoes}
+if errorlevel 8 goto :desfazer
+goto :copiou
+:desfazer
+if exist "%CM_DESTINO%\_internal" ren "%CM_DESTINO%\_internal" "_internal.novo" >nul 2>&1
+if exist "%CM_DESTINO%\_internal.antigo" ren "%CM_DESTINO%\_internal.antigo" "_internal" >nul 2>&1
+:de_novo
+set /a tentativas+=1
+if %tentativas% GEQ 10 goto :falhou
+ping 127.0.0.1 -n 3 >nul
+goto :copia
+:copiou
+rmdir /s /q "%CM_DESTINO%\_internal.antigo" >nul 2>&1
+>>"%CM_LOG%" echo %date% %time:~0,8% ^| troca dos arquivos: OK
+""".replace("{opcoes}", "/R:2 /W:2 /NFL /NDL /NJH /NJS /NP >nul")
+_FALHOU = f"""
+:falhou
+rem a troca falhou: abre a versao que ja estava instalada
+if not exist "%CM_DESTINO%\\_internal" ren "%CM_DESTINO%\\_internal.antigo" "_internal" >nul 2>&1
+rmdir /s /q "%CM_DESTINO%\\_internal.novo" >nul 2>&1
+>>"%CM_LOG%" echo %date% %time:~0,8% ^| ERRO troca dos arquivos: %MOTIVO%
+set "{SEM_ATUALIZAR}=1"
+"""
+_FIM = """
+%CM_ABRIR%
+if defined CM_LIMPAR rmdir /s /q "%CM_LIMPAR%" >nul 2>&1
+(del /q "%~f0" >nul 2>&1 & exit /b 0)
+"""
+
+
 def _agendar_troca(novos, copiar=True, abrir=None, limpar=None):
     """Cria o script que troca os arquivos e abre o programa de novo.
 
@@ -387,65 +489,42 @@ def _agendar_troca(novos, copiar=True, abrir=None, limpar=None):
     so pode acontecer DEPOIS que o programa atual fecha. Por isso quem
     abre de novo e este script (e nao o app).
 
+    O programa e instalado em %LOCALAPPDATA%\\Caminho da Maestria, a MESMA
+    pasta das preferencias, da copia offline e das contas memorizadas: so a
+    pasta _internal e trocada inteira; na raiz os arquivos sao so copiados.
+
     `abrir` e a linha (cmd) que abre o programa; o padrao e o .exe. Mesmo
     se a troca falhar, o programa (a versao antiga) e aberto de novo.
     `limpar` e a pasta temporaria a apagar no final (padrao: `novos`).
     """
     destino = _app_dir()
-    auxiliar = os.path.join(tempfile.gettempdir(), "cm_trocar_arquivos.cmd")
-    exe = os.path.join(destino, "Caminho da Maestria.exe")
     if abrir is None:
+        exe = os.path.join(destino, "Caminho da Maestria.exe")
         abrir = f'start "" "{exe}"'
-    if copiar:
-        # o programa e instalado em %LOCALAPPDATA%\\Caminho da Maestria, a
-        # MESMA pasta das preferencias, da copia offline e das contas
-        # memorizadas. Por isso o /MIR (que apaga o que nao veio no zip) so
-        # vale dentro de _internal; na raiz os arquivos sao so copiados.
-        # (ate a 2.10.0 o /MIR era na raiz: cada atualizacao desligava a
-        # sobreposicao e apagava a pasta offline)
-        comum = "/NFL /NDL /NJH /NJS /NP >nul\r\nif errorlevel 8 goto :de_novo\r\n"
-        copia = (f'robocopy "{novos}\\_internal" "{destino}\\_internal" /MIR '
-                 + comum
-                 + f'robocopy "{novos}" "{destino}" /XF login_prefs.json '
-                 "*.log *.log.1 " + comum
-                 + "goto :copiou\r\n"
-                 ":de_novo\r\n"
-                 "set /a tentativas+=1\r\n"
-                 "if !tentativas! GEQ 5 goto :falhou\r\n"
-                 "ping 127.0.0.1 -n 3 >nul\r\n"
-                 "goto :copia\r\n"
-                 ":copiou\r\n")
-        limpeza = f'rmdir /s /q "{limpar or novos}" >nul 2>&1\r\n'
-    else:
-        copia = ""
-        limpeza = ""
-    # newline="": as linhas ja tem \r\n (senao viraria \r\r\n)
-    with open(auxiliar, "w", encoding="utf-8", newline="") as arquivo:
-        arquivo.write(
-            "@echo off\r\n"
-            "setlocal enabledelayedexpansion\r\n"
-            "set /a tentativas=0\r\n"
-            "rem espera o programa atual fechar, troca os arquivos e abre\r\n"
-            "ping 127.0.0.1 -n 5 >nul\r\n"
-            ":copia\r\n"
-            + copia
-            + abrir + "\r\n"
-            + limpeza +
-            f'del /q "{auxiliar}" >nul 2>&1\r\n'
-            "exit /b 0\r\n"
-            ":falhou\r\n"
-            "rem a troca falhou: abre a versao que ja estava instalada\r\n"
-            + abrir + "\r\n"
-            + limpeza +
-            f'del /q "{auxiliar}" >nul 2>&1\r\n')
-    subprocess.Popen(["cmd", "/c", auxiliar], creationflags=0x08000000)
+    # um nome por processo: dois scripts nunca escrevem no mesmo arquivo
+    nome = f"cm_trocar_arquivos_{os.getpid()}.cmd"
+    pasta = tempfile.gettempdir()
+    texto = ("@echo off\nsetlocal\nset /a tentativas=0\n"
+             f'set "{SEM_ATUALIZAR}="\n'
+             "rem espera o programa atual fechar, troca os arquivos e abre\n"
+             "ping 127.0.0.1 -n 5 >nul\n"
+             + (_TROCA if copiar else "") + _FIM
+             + (_FALHOU + _FIM if copiar else ""))
+    with open(os.path.join(pasta, nome), "w", encoding="ascii",
+              newline="\r\n") as arquivo:
+        arquivo.write(texto)
+    ambiente = {**os.environ, "CM_DESTINO": destino, "CM_LOG": LOG,
+                "CM_NOVOS": novos or "", "CM_ABRIR": abrir,
+                "CM_LIMPAR": (limpar or novos or "") if copiar else ""}
+    subprocess.Popen(["cmd", "/c", ".\\" + nome], cwd=pasta, env=ambiente,
+                     creationflags=0x08000000)
 
 
-def aplicar_atualizacao():
+def aplicar_atualizacao(progresso=None):
     """Aplica a atualizacao. Devolve True se deu certo."""
     if tem_git():
         return _atualizar_com_git()
-    return _atualizar_com_release()
+    return _atualizar_com_release(progresso)
 
 
 def reiniciar():
@@ -472,6 +551,8 @@ def _splash(texto):
         janela.title("Caminho da Maestria")
         janela.configure(bg="#16112b")
         janela.resizable(False, False)
+        # fechar a janelinha nao pode deixar a atualizacao rodando escondida
+        janela.protocol("WM_DELETE_WINDOW", lambda: None)
         tk.Label(janela, text=texto, bg="#16112b", fg="#f2f0fa",
                  font=("Segoe UI", 11)).pack(padx=26, pady=18)
         janela.update()
@@ -480,6 +561,46 @@ def _splash(texto):
     except Exception:
         _falhou("abrir a janelinha")
         return None
+
+
+def _aplicar_com_progresso(splash):
+    """aplicar_atualizacao() numa thread, com a janelinha viva e a % baixada."""
+    if splash is None:
+        return aplicar_atualizacao()
+    import segundo_plano
+    estado = {"certo": False, "texto": "Atualizando..."}
+
+    def progresso(feito, total):
+        estado["texto"] = (
+            f"Baixando a versão nova... {feito * 100 // total}%" if total else
+            f"Baixando a versão nova... {feito // 2**20} MB")
+
+    def alvo():
+        try:
+            estado["certo"] = aplicar_atualizacao(progresso)
+        except Exception:
+            _falhou("aplicar a atualizacao")
+
+    # o gc numa thread nao pode encontrar objetos do Tk (a tela de login
+    # acabou de fechar)
+    segundo_plano.comecar()
+    try:
+        thread = threading.Thread(target=alvo, daemon=True)
+        thread.start()
+        while thread.is_alive():
+            _escrever_no_splash(splash, estado["texto"])
+            thread.join(0.1)
+    finally:
+        segundo_plano.terminar()
+    return estado["certo"]
+
+
+def _escrever_no_splash(splash, texto):
+    try:
+        splash.children[next(iter(splash.children))].configure(text=texto)
+        splash.update()
+    except Exception:
+        _falhou("escrever na janelinha")
 
 
 def limpar_sobras(idade_minima=3600):
@@ -557,30 +678,18 @@ def verificar_e_atualizar(mostrar=True):
 
     # tem coisa nova: avisa na MESMA janelinha (ela continua aberta) e
     # atualiza
-    if splash is not None:
-        try:
-            splash.children[next(iter(splash.children))].configure(
-                text=f"Nova versao disponivel!\n{mensagem}\nAtualizando...")
-            splash.update()
-        except Exception:
-            _falhou("mostrar o aviso de versao nova")
-
+    _registrar(f"versao nova encontrada: {mensagem}")
     try:
-        deu_certo = aplicar_atualizacao()
+        deu_certo = _aplicar_com_progresso(splash)
     except Exception:
         _falhou("aplicar a atualizacao")
         deu_certo = False
 
     if not deu_certo and splash is not None:
         # avisa (sem travar) que vai seguir na versao atual
-        try:
-            splash.children[next(iter(splash.children))].configure(
-                text="Nao foi possivel atualizar agora.\n"
-                     "Abrindo a versao atual...")
-            splash.update()
-            time.sleep(2.5)
-        except Exception:
-            _falhou("mostrar o aviso de falha")
+        _escrever_no_splash(splash, "Não foi possível atualizar agora.\n"
+                                    "Abrindo a versão atual...")
+        time.sleep(2.5)
     fechar_splash()
     if deu_certo:
         _registrar("atualizacao aplicada; o programa vai abrir de novo")
@@ -598,7 +707,9 @@ def procurar_com_a_janela_aberta():
     5 s sem rede). So rede e arquivo aqui: nada de Tk nem import novo.
     `pronto()` diz se acabou; `tem_nova()` se achou versao nova.
     """
-    estado = {"pronto": False, "nova": False}
+    # a troca acabou de falhar: abre a versao atual sem tentar de novo
+    pular = troca_falhou()
+    estado = {"pronto": pular, "nova": False}
 
     def alvo():
         try:
@@ -609,7 +720,8 @@ def procurar_com_a_janela_aberta():
         finally:
             estado["pronto"] = True
 
-    thread = threading.Thread(target=alvo, daemon=True)
+    thread = threading.Thread(target=(lambda: None) if pular else alvo,
+                              daemon=True)
     thread.start()
 
     class _Busca:

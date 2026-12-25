@@ -592,7 +592,7 @@ class LoginApp(ctk.CTk):
         """Olha a busca de versao nova; achou, fecha o login para atualizar."""
         if not self._viva():
             return
-        if not busca.pronto():
+        if not busca.pronto() or not self._na_tela():
             self.after(200, lambda: self._vigiar_atualizacao(busca))
             return
         if not busca.tem_nova():
@@ -602,6 +602,13 @@ class LoginApp(ctk.CTk):
             return
         self.resultado["atualizar"] = True
         self._fechar()
+
+    def _na_tela(self):
+        """A janela ja abriu de verdade? Fechar antes disso (o GitHub
+        respondeu enquanto o login era montado) quebrava o app: "can't invoke
+        focus command", e a pessoa nunca atualizava. O CustomTkinter marca
+        `_window_exists` quando a janela termina de abrir."""
+        return bool(getattr(self, "_window_exists", True))
 
     def _viva(self):
         try:
@@ -828,6 +835,9 @@ class LoginApp(ctk.CTk):
         conta = self._direta
         if conta is None or not self._viva():
             return
+        if not self._na_tela():
+            self.after(200, lambda: self._entrar_direto(busca, tentativas))
+            return
         if busca is not None and not busca.pronto() and tentativas > 0:
             self.after(200, lambda: self._entrar_direto(busca, tentativas - 1))
             return
@@ -848,12 +858,27 @@ class LoginApp(ctk.CTk):
 
 # ---------------------------------------------------------------------------
 def _atualizar_agora():
-    """Aplica a versao nova (a janelinha de sempre; se der certo, reinicia)."""
+    """Aplica a versao nova (a janelinha de sempre). Se der certo o programa
+    reinicia e isto nao volta; se voltar, e para abrir a versao atual."""
     try:
         from atualizacao import verificar_e_atualizar
         verificar_e_atualizar()
     except Exception:
         falha("[Atualizacao] atualizar")
+
+
+def _pedir_login(busca, aviso=""):
+    """Mostra a tela de login e devolve o resultado dela."""
+    resultado = {}
+    janela = LoginApp(resultado)
+    janela._aplicar_conta_memorizada()
+    if aviso:
+        janela._aviso(aviso, cor="#f1c40f")
+    janela._comecar_entrada_direta(busca)
+    if busca is not None:
+        janela._vigiar_atualizacao(busca)
+    janela.mainloop()
+    return resultado
 
 
 def abrir_aplicativo():
@@ -864,26 +889,25 @@ def abrir_aplicativo():
     """
     # a busca roda com o login ja na tela; achou versao nova, o login
     # fecha e a atualizacao de sempre (com a janelinha) assume
+    busca, aviso = None, ""
     try:
-        from atualizacao import procurar_com_a_janela_aberta
-        busca = procurar_com_a_janela_aberta()
+        import atualizacao
+        if atualizacao.troca_falhou():
+            aviso = atualizacao.AVISO_TROCA_FALHOU
+        busca = atualizacao.procurar_com_a_janela_aberta()
     except Exception:
         falha("[Atualizacao] comecar a procurar")
-        busca = None
 
-    resultado = {}
-    janela = LoginApp(resultado)
-    janela._aplicar_conta_memorizada()
-    janela._comecar_entrada_direta(busca)
-    if busca is not None:
-        janela._vigiar_atualizacao(busca)
-    janela.mainloop()
+    resultado = _pedir_login(busca, aviso)
 
     # entrou antes da busca acabar: espera um pouco (a rede tem 5 s)
     if busca is not None and (resultado.get("atualizar") or (
             resultado.get("user") and busca.esperar(6) and busca.tem_nova())):
         _atualizar_agora()
-        return
+        # voltou: nao deu para atualizar, segue na versao atual
+        aviso = "Não deu para atualizar agora. Você continua na versão atual."
+        if not resultado.get("user"):
+            resultado = _pedir_login(None, aviso)
 
     user = resultado.get("user")
     if not user:
@@ -892,6 +916,8 @@ def abrir_aplicativo():
     from app_grandchase import GrandChaseApp
     app = GrandChaseApp(user=user, supabase=resultado.get("supabase"),
                         offline=bool(resultado.get("offline")))
+    if aviso:
+        app.after(4000, lambda: app.status(aviso))
     app.mainloop()
 
 
