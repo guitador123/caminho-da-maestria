@@ -278,12 +278,21 @@ class JanelaPerfil(ctk.CTkToplevel):
                       progress_color=CORES["roxo"], text_color=CORES["texto"],
                       font=ctk.CTkFont(size=13),
                       command=self._alternar_ler_status).pack(anchor="w", padx=4, pady=(6, 0))
+        self.captura_var = tk.BooleanVar(
+            value=bool(sobreposicao.ler_prefs().get("aparecer_captura", False)))
+        ctk.CTkSwitch(rolagem, text="Mostrar o painel em prints, gravações e lives",
+                      variable=self.captura_var, onvalue=True, offvalue=False,
+                      progress_color=CORES["roxo"], text_color=CORES["texto"],
+                      font=ctk.CTkFont(size=13),
+                      command=self._alternar_captura).pack(anchor="w", padx=4, pady=(6, 0))
         ctk.CTkLabel(rolagem, justify="left", wraplength=520,
                      text=("Personagem, semanais (clique para marcar) e status. "
                            "Aparece só com o jogo na frente, em janela ou janela "
                            "sem borda. Leitura do status e do personagem: "
                            "resoluções 16:9 (1128x634 a 2560x1440). "
-                           "Desligado, não gasta nada do PC."),
+                           "Desligado, não gasta nada do PC.\n"
+                           "Para o painel aparecer numa live, transmita a tela "
+                           "inteira, e não só a janela do jogo."),
                      font=ctk.CTkFont(size=12),
                      text_color=CORES["suave"]).pack(anchor="w", padx=4, pady=(4, 0))
 
@@ -584,6 +593,13 @@ class JanelaPerfil(ctk.CTkToplevel):
         painel = getattr(self.app, "_sobreposicao", None)
         if painel is not None:
             painel.prefs["ler_status"] = prefs["ler_status"]
+
+    def _alternar_captura(self):
+        import sobreposicao
+        aparecer = bool(self.captura_var.get())
+        sobreposicao.aparecer_na_captura(self.app, aparecer)
+        self.status_var.set("O painel aparece em prints e lives." if aparecer
+                            else "O painel não aparece em prints e lives.")
 
     # ------------------------------------------------------ Discord (26) --
     def _mostrar_discord(self):

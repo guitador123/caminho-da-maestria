@@ -146,6 +146,10 @@ Um painel pequeno que fica por cima do Grand Chase:
 Funciona com o jogo em **janela** ou **janela sem borda**. Para ligar, abra
 **Minha conta > Sobreposição no jogo**.
 
+Por padrão, o painel não aparece em prints, gravações e lives. Para mostrar,
+ligue **Minha conta > Mostrar o painel em prints, gravações e lives** e
+transmita a **tela inteira**, não só a janela do jogo.
+
 A leitura do Visual Chase pela tela ainda está em teste: confira os números
 antes de salvar.
 
@@ -207,6 +211,9 @@ Feche todas as janelas do app e rode o `Instalar.cmd` de novo.
 
 **A sobreposição não aparece.**
 Deixe o jogo em janela ou janela sem borda. Em tela cheia ela não funciona.
+
+**A sobreposição aparece no jogo, mas não no print ou na live.**
+Ligue **Minha conta > Mostrar o painel em prints, gravações e lives**.
 
 **Esqueci a senha.**
 Na tela de entrada, use **Esqueci minha senha** para receber um link por e-mail.

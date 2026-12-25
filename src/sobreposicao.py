@@ -43,6 +43,12 @@ Fase 3 (11/12): o painel reconhece o personagem pelo icone do canto
 inferior esquerdo do jogo (src/identificar_personagem.py) e troca sozinho
 quando ele muda. Icone que ainda nao conhece: o painel oferece "Estou
 jogando com <nome>" para guardar (uma vez por personagem, neste PC).
+
+Prints e lives (25/12): por padrao o painel fica fora de qualquer captura de
+tela, senao o app leria o proprio painel. A preferencia "aparecer_captura"
+(Minha conta) deixa o painel aparecer, para ver a tela de outra pessoa; ai ele
+so se esconde no instante do print do app, e so quando esta por cima do que
+vai ser lido.
 """
 
 import json
@@ -78,7 +84,8 @@ def _pasta():
 
 def ler_prefs():
     padrao = {"ligada": False, "personagem": "", "dx": -16, "dy": 140,
-              "recolhida": False, "ler_status": True}
+              "recolhida": False, "ler_status": True,
+              "aparecer_captura": False}
     try:
         with open(os.path.join(_pasta(), ARQUIVO), encoding="utf-8") as arq:
             padrao.update(json.load(arq))
@@ -236,6 +243,20 @@ if sys.platform == "win32":
 
     def _hwnd_de(janela):
         return _u32.GetParent(janela.winfo_id()) or janela.winfo_id()
+
+    def retangulo_da_janela(hwnd):
+        """(x1, y1, x2, y2) da janela na tela; None se ela fechou."""
+        r = wintypes.RECT()
+        if not _u32.GetWindowRect(hwnd, ctypes.byref(r)):
+            return None
+        return r.left, r.top, r.right, r.bottom
+
+    def _esperar_quadro():
+        """Espera o Windows redesenhar a tela (um quadro, ~16 ms)."""
+        try:
+            ctypes.windll.dwmapi.DwmFlush()
+        except Exception:
+            pass
 else:                                   # (o app e so para Windows)
     def pid_da_janela(_h): return 0
     def achar_jogo(): return None
@@ -244,10 +265,13 @@ else:                                   # (o app e so para Windows)
     def sem_roubar_foco(janela): return janela.winfo_id()
     def _definir_afinidade(_h, _f): return False
     def _hwnd_de(janela): return janela.winfo_id()
+    def retangulo_da_janela(_h): return None
+    def _esperar_quadro(): pass
 
 
 # as janelas do painel ficam fora dos prints (o do jogo, que o painel le, e
 # qualquer outro): sem isso o painel, por cima da lista da direita, se le
+WDA_NONE = 0x00
 WDA_EXCLUDEFROMCAPTURE = 0x11
 _AVISOU_CAPTURA = [False]
 
@@ -265,6 +289,19 @@ def fora_da_captura(hwnd):
         _AVISOU_CAPTURA[0] = True
         falha("[Sobreposicao] tirar o painel dos prints", erro)
     return False
+
+
+def dentro_da_captura(hwnd):
+    """Deixa a janela aparecer nos prints e nas lives (o normal do Windows)."""
+    try:
+        return bool(_definir_afinidade(hwnd, WDA_NONE))
+    except Exception as erro:
+        falha("[Sobreposicao] mostrar o painel nos prints", erro)
+        return False
+
+
+def _se_cruzam(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
 def deve_aparecer(jogo, area, frente, pid_frente, meu_pid, app_hwnd):
@@ -409,6 +446,21 @@ def caixa_do_jogo(jogo):
         return None
     gx, gy, gw, gh = jogo
     return gx, gy, gx + gw, gy + gh
+
+
+def caixa_dos_losangos(jogo):
+    """Onde ficam os nucleos da arvore na tela: o teste rapido "e a tela da
+    arvore?" so olha aqui."""
+    import leitor_arvore
+    import leitor_status
+    if jogo is None or not leitor_status.eh_16_9(*jogo[2:]):
+        return None
+    gx, gy, gw, gh = jogo
+    xs, ys = zip(*leitor_arvore.centros())
+    folga = leitor_arvore._R_TELA + 2
+    x1, y1, x2, y2 = leitor_status.escalar_caixa(
+        (min(xs) - folga, min(ys) - folga, max(xs) + folga, max(ys) + folga), gw, gh)
+    return gx + x1, gy + y1, gx + x2, gy + y2
 
 
 def np_da_tela(img):
@@ -611,7 +663,8 @@ class Sobreposicao(VisualNaTelaMixin, tk.Toplevel):
         self._desconhecido = 0           # vezes seguidas com icone nao reconhecido
         self.update_idletasks()
         self.hwnd = sem_roubar_foco(self)
-        fora_da_captura(self.hwnd)
+        self._janelinhas = []            # as dos andares do Void
+        self._acertar_captura(self.hwnd)
         self.nome = self._personagem_inicial()
         self._agendado = self.after(50, self._acompanhar)
 
@@ -1142,12 +1195,15 @@ class Sobreposicao(VisualNaTelaMixin, tk.Toplevel):
             if self._vez_arvore % 2:
                 return                      # fora da arvore: a cada 3,2 s
         try:
-            img = self._print(caixa)
+            import leitor_arvore
+            img = self._print(caixa, importa=caixa_dos_losangos(area))
+            e_a_arvore = leitor_arvore.pode_ser_a_arvore(img)
+            if e_a_arvore:
+                img = self._print(caixa)    # agora com a lista da direita
         except Exception as erro:
             falha("[Sobreposicao] print da arvore", erro)
             return
-        import leitor_arvore
-        if not leitor_arvore.pode_ser_a_arvore(img):
+        if not e_a_arvore:
             self._fora_da_arvore = True
             self._ultimo_print_arvore = None
             self._ultima_arvore = None
@@ -1371,7 +1427,9 @@ class Sobreposicao(VisualNaTelaMixin, tk.Toplevel):
             if janela is not None and hasattr(janela, "attributes"):
                 # os andares do Void: por cima do jogo, ao lado do painel
                 janela.attributes("-topmost", True)
-                fora_da_captura(_hwnd_de(janela))
+                hwnd = _hwnd_de(janela)
+                self._janelinhas = [hwnd]
+                self._acertar_captura(hwnd)
                 janela.geometry(f"+{max(0, self.winfo_x() - 400)}+{self.winfo_y()}")
         except Exception as erro:
             falha("[Sobreposicao] marcar a dungeon", erro)
@@ -1481,22 +1539,64 @@ class Sobreposicao(VisualNaTelaMixin, tk.Toplevel):
         self._chave_dos_dados = (chave, agora)
         return repr(self._dados())
 
-    def _print(self, caixa):
+    # -------------------------------------- aparecer em prints e lives --
+    def _aparece_na_captura(self):
+        return bool(self.prefs.get("aparecer_captura", False))
+
+    def _acertar_captura(self, hwnd):
+        if self._aparece_na_captura():
+            return dentro_da_captura(hwnd)
+        return fora_da_captura(hwnd)
+
+    def mudar_captura(self, aparecer):
+        """A preferencia de Minha conta, com o painel ja aberto."""
+        self.prefs["aparecer_captura"] = bool(aparecer)
+        for hwnd in [self.hwnd] + self._janelinhas:
+            if retangulo_da_janela(hwnd) is not None:
+                self._acertar_captura(hwnd)
+
+    def _painel_por_cima(self, caixa):
+        """O painel (visivel na captura) cobre parte de `caixa`?"""
+        if not self._aparece_na_captura():
+            return False
+        cantos = (retangulo_da_janela(h) for h in [self.hwnd] + self._janelinhas)
+        return any(r is not None and _se_cruzam(r, caixa) for r in cantos)
+
+    def _tirar_print(self, bbox, sem_painel):
+        """O print da tela. `sem_painel`: esconde o painel da captura so
+        neste instante (na tela da pessoa ele nao pisca)."""
+        from PIL import ImageGrab
+        escondidas = []
+        try:
+            if sem_painel:
+                for hwnd in [self.hwnd] + self._janelinhas:
+                    if retangulo_da_janela(hwnd) is not None and fora_da_captura(hwnd):
+                        escondidas.append(hwnd)
+                _esperar_quadro()
+            return ImageGrab.grab(bbox=bbox, all_screens=True)
+        finally:
+            for hwnd in escondidas:
+                dentro_da_captura(hwnd)
+
+    def _print(self, caixa, importa=None):
         """O pedaco `caixa` (x1, y1, x2, y2 na tela) do print do jogo DESTE
         ciclo. Antes eram ate 4 prints por ciclo, e no Windows cada um copia
         a area de trabalho inteira antes de recortar; agora e um so, da
         janela do jogo, e as leituras recortam dele. Fora do ciclo (ou
-        caixa fora do jogo): print direto, como antes."""
-        from PIL import ImageGrab
+        caixa fora do jogo): print direto, como antes.
+
+        Com o painel aparecendo nas capturas: se ele cobre `importa` (o que
+        vai ser lido; por padrao a caixa toda), o print sai sem ele."""
+        coberto = self._painel_por_cima(importa or caixa)
         area = getattr(self, "_area_do_ciclo", None)
         jogo = caixa_do_jogo(area) if area else None
         if not jogo or not (jogo[0] <= caixa[0] and jogo[1] <= caixa[1]
                             and caixa[2] <= jogo[2] and caixa[3] <= jogo[3]):
-            return ImageGrab.grab(bbox=caixa, all_screens=True)
+            return self._tirar_print(caixa, coberto)
         foto = getattr(self, "_foto_do_ciclo", None)
-        if foto is None:
-            foto = ImageGrab.grab(bbox=jogo, all_screens=True)
-            self._foto_do_ciclo = foto
+        if foto is None or (coberto and not self._foto_sem_painel):
+            foto = self._tirar_print(jogo, coberto)
+            self._foto_do_ciclo, self._foto_sem_painel = foto, coberto
         gx, gy = jogo[0], jogo[1]
         return foto.crop((caixa[0] - gx, caixa[1] - gy,
                           caixa[2] - gx, caixa[3] - gy))
@@ -1543,6 +1643,20 @@ def desligar(app):
 
 def ligada():
     return bool(ler_prefs().get("ligada"))
+
+
+def aparecer_na_captura(app, aparecer):
+    """Liga/desliga o painel nos prints e lives (vale na hora e fica
+    guardado neste PC)."""
+    prefs = ler_prefs()
+    prefs["aparecer_captura"] = bool(aparecer)
+    salvar_prefs(prefs)
+    atual = getattr(app, "_sobreposicao", None)
+    try:
+        if atual is not None and atual.winfo_exists():
+            atual.mudar_captura(aparecer)
+    except tk.TclError:
+        pass
 
 
 def onde_comeca(prefs=None):
