@@ -977,6 +977,17 @@ def ranking_da_guilda(supabase: Client) -> dict:
 
 
 # ------------------------------------------------------ bot do Discord (26) --
+def discord_liberado(supabase: Client) -> bool:
+    """A conta e da guilda que tem o bot do Discord? (sql/discord_da_guilda.sql)
+    Sem internet ou sem a funcao: False (o app esconde a secao)."""
+    try:
+        resp = supabase.rpc("discord_liberado", {}).execute()
+        return getattr(resp, "data", None) is True
+    except Exception:
+        falha("ver se a guilda tem o bot do Discord")
+        return False
+
+
 def gerar_codigo_discord(supabase: Client) -> str:
     """Codigo de 6 digitos para o /vincular (vale 10 minutos). Levanta erro
     se a funcao nao existir no banco (sql/discord_bot.sql)."""

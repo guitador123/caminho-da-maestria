@@ -16,7 +16,8 @@
 --   - quem grava no personagem e a Edge Function bot-discord, com a chave de
 --     servico (que fica so nos segredos do Supabase), e so na conta vinculada
 --
--- Rode inteiro no SQL Editor. Pode rodar de novo sem problema.
+-- Rode inteiro no SQL Editor. Pode rodar de novo, mas rode em seguida o
+-- discord_da_guilda.sql: e ele que limita o bot a guilda do Discord.
 -- =============================================================================
 
 create table if not exists public.discord_codigos (

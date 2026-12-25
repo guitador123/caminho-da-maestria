@@ -221,17 +221,21 @@ class JanelaPerfil(ctk.CTkToplevel):
                       command=self._trocar_senha).pack(side="left", padx=(8, 0))
 
         # --- Discord (item 26) --------------------------------------------
-        self._secao(rolagem, "DISCORD")
-        self.discord_var = tk.StringVar(value="Conferindo…")
-        ctk.CTkLabel(rolagem, textvariable=self.discord_var, justify="left",
+        # so aparece para a guilda do Discord (a Akkatsuki): fica escondida
+        # ate o banco confirmar, em _mostrar_discord
+        self._linha_senha = linha_senha
+        self.quadro_discord = ctk.CTkFrame(rolagem, fg_color="transparent")
+        self._secao(self.quadro_discord, "DISCORD")
+        self.discord_var = tk.StringVar(value="")
+        ctk.CTkLabel(self.quadro_discord, textvariable=self.discord_var, justify="left",
                      wraplength=520, font=ctk.CTkFont(size=13),
                      text_color=CORES["texto"]).pack(anchor="w", padx=4)
         self.codigo_var = tk.StringVar(value="")
         self.rotulo_codigo = ctk.CTkLabel(
-            rolagem, textvariable=self.codigo_var,
+            self.quadro_discord, textvariable=self.codigo_var,
             font=ctk.CTkFont(family="Consolas", size=24, weight="bold"),
             text_color="#c4b5fd")         # aparece so com o codigo gerado
-        linha_discord = ctk.CTkFrame(rolagem, fg_color="transparent")
+        linha_discord = ctk.CTkFrame(self.quadro_discord, fg_color="transparent")
         linha_discord.pack(fill="x", padx=4, pady=(6, 0))
         self._linha_discord = linha_discord
         self.botao_discord = ctk.CTkButton(
@@ -498,6 +502,7 @@ class JanelaPerfil(ctk.CTkToplevel):
                 self.entrada_guilda.delete(0, "end")
                 self._texto_da_guilda(nome)
                 self.status_var.set(f"Você entrou na guilda {nome}.")
+                self._mostrar_discord()       # e so da guilda do Discord
         self.app._em_segundo_plano(
             lambda: db.entrar_na_guilda(self.app.supabase, codigo),
             ao_terminar)
@@ -582,13 +587,36 @@ class JanelaPerfil(ctk.CTkToplevel):
 
     # ------------------------------------------------------ Discord (26) --
     def _mostrar_discord(self):
-        """Mostra se a conta ja tem um Discord vinculado."""
-        if not getattr(self.app, "usar_supabase", False):
-            self.discord_var.set("Precisa de internet para vincular o Discord.")
-            self.botao_discord.configure(state="disabled")
+        """Mostra a secao so para a guilda do Discord (em segundo plano).
+
+        Outra guilda, sem guilda, sem internet ou erro: fica escondida. O
+        banco tambem recusa o codigo (sql/discord_da_guilda.sql)."""
+        if (not getattr(self.app, "usar_supabase", False)
+                or getattr(self.app, "offline", False)):
+            self.quadro_discord.pack_forget()
             return
-        nome = db.discord_vinculado(self.app.supabase, self.app.user_id)
+
+        def ler():
+            if not db.discord_liberado(self.app.supabase):
+                return False, None
+            return True, db.discord_vinculado(self.app.supabase,
+                                              self.app.user_id)
+
+        def ao_terminar(ok, lido):
+            if not self.winfo_exists():
+                return
+            liberado, nome = lido if ok else (False, None)
+            if not liberado:
+                self.quadro_discord.pack_forget()
+                return
+            self._texto_do_discord(nome)
+            self.quadro_discord.pack(fill="x", after=self._linha_senha)
+        self.app._em_segundo_plano(ler, ao_terminar)
+
+    def _texto_do_discord(self, nome):
+        """O texto e os botoes conforme o vinculo (None = nao deu para ler)."""
         self.botao_desvincular.pack_forget()
+        self.botao_discord.configure(state="normal")
         if nome is None:
             self.discord_var.set("Bot do Discord ainda não disponível.")
             self.botao_discord.configure(state="disabled")
