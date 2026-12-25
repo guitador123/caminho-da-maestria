@@ -94,14 +94,34 @@ Use só em um PC que é seu.
 
 ### Missão Rápida e filtros
 
-![Marcando dungeons na Missão Rápida e filtrando quem ainda falta](docs/imagens/missao.gif)
+A Missão Rápida marca as 7 dungeons semanais sem abrir a edição do personagem.
+São dois modos, e você troca na opção **Modo**, logo abaixo do botão **Missão
+Rápida: Alternar**.
 
-- **Missão Rápida** marca as 7 dungeons semanais em poucos cliques, ou pelas
-  teclas **1 a 7**.
-- Ao marcar o Void, escolha o andar e o app soma no contador.
-- Os **filtros** mostram quem ainda não fez uma dungeon, quem não completou o
-  Despertar, a Libertação ou a Torre 30/30, e ordenam os personagens pelo Void.
+**Modo "clicar no card"**
+
+![Marcando as dungeons com um clique direto no card do personagem](docs/imagens/missao-card.gif)
+
+- Clique no nome da dungeon, direto no card: vermelho é o que falta, verde é o que
+  já foi feito. Clique de novo para desmarcar.
+- Cada clique é salvo na hora.
+- Enquanto este modo está ligado, clicar no card não abre a edição. Para editar o
+  personagem, desligue a Missão Rápida.
+
+**Modo "painel (janela)"**
+
+![Marcando dungeons no painel da Missão Rápida e filtrando quem ainda falta](docs/imagens/missao.gif)
+
+- Busque o personagem, marque as dungeons com o mouse ou pelas teclas **1 a 7** e
+  clique em **Salvar**.
+
+**Nos dois modos**
+
+- Ao marcar o Void, escolha o andar (1F, 2F ou 3F) e o app soma no contador.
 - As marcações zeram sozinhas toda **quarta-feira às 3h** (horário de Brasília).
+
+**Filtros:** mostram quem ainda não fez uma dungeon, quem não completou o
+Despertar, a Libertação ou a Torre 30/30, e ordenam os personagens pelo Void.
 
 ### Despertar e Libertação
 
