@@ -1,205 +1,220 @@
 # Caminho da Maestria
 
-Gerenciador de personagens, equipamentos e progresso semanal do **Grand
-Chase**. Roda no Windows (desktop), com login no Supabase.
+Aplicativo gratuito para Windows que organiza a sua conta do **Grand Chase**:
+os 25 personagens, equipamentos do Void, Despertar e Libertação, dungeons
+semanais e a evolução da sua guilda, tudo em um só lugar.
 
-![Caminho da Maestria](assets/background.jpg)
+### [⬇️ Baixar o instalador](https://github.com/guitador123/caminho-da-maestria/releases/latest/download/Caminho-da-Maestria-Instalador.zip)
 
----
+![Passeio pelas guias Maestria, Guilda, Ranking e Evolução](docs/imagens/tour.gif)
 
-## Instalar no PC (uma vez)
+> As imagens usam uma conta e uma guilda de exemplo, com nomes e números inventados.
 
-### Opção 1 - pelo instalador (pronto, sem Python)
-
-**Baixe o instalador direto do GitHub:**
-[https://github.com/guitador123/caminho-da-maestria/releases/latest/download/Caminho-da-Maestria-Instalador.zip](https://github.com/guitador123/caminho-da-maestria/releases/latest/download/Caminho-da-Maestria-Instalador.zip)
-
-Descompacte **inteiro** e clique em **`Instalar.cmd`**.
-
-- instala em `%LOCALAPPDATA%\Caminho da Maestria` (não pede senha de admin);
-- cria os atalhos (Área de Trabalho e Menu Iniciar);
-- **não precisa de Python**: o instalador já traz tudo;
-- para desinstalar: Menu Iniciar > Caminho da Maestria > Desinstalar.
-
-### Opção 2 - a partir do código (para atualizar sem instalador)
-
-1. instale o [Python 3.11+](https://www.python.org/downloads/) (marque
-   **"Add python.exe to PATH"**) e o [Git](https://git-scm.com/download/win);
-2. clone este repositório:
-
-   ```bat
-   git clone https://github.com/guitador123/caminho-da-maestria.git
-   cd caminho-da-maestria
-   ```
-
-3. clique duas vezes em **`iniciar.bat`**.
-
-O `iniciar.bat` cria o ambiente `.venv`, instala as dependências e abre o
-programa. Nas próximas vezes, use o **`atualizar.bat`**: ele baixa a
-versão nova (`git pull`), atualiza as dependências e abre o programa.
-
-> É esse o jeito **sem gerar instalador toda hora**: você so faz
-> `git push` no seu PC e, no PC da guilda, dois cliques no
-> `atualizar.bat`.
+**Nesta página:** [Como instalar](#como-instalar) ·
+[Primeiros passos](#primeiros-passos) ·
+[Funcionalidades](#funcionalidades) ·
+[Problemas comuns](#problemas-comuns) ·
+[Privacidade](#privacidade)
 
 ---
 
-## Como publicar uma versão nova (para você, no seu PC)
+## Como instalar
 
-```bash
-git add .
-git commit -m "o que mudou"
-git push
-```
+Você precisa de Windows e internet. Não precisa instalar Python nem ter senha
+de administrador.
 
-Pronto: os PCs da guilda pegam a versão nova no próximo `atualizar.bat`.
+1. **[Baixe o instalador](https://github.com/guitador123/caminho-da-maestria/releases/latest/download/Caminho-da-Maestria-Instalador.zip)** (cerca de 75 MB).
+2. Clique com o botão direito no arquivo baixado e escolha **Extrair Tudo**.
+   Extraia a pasta inteira: ele não funciona de dentro do `.zip`.
+3. Abra a pasta extraída e dê dois cliques em **`Instalar.cmd`**.
+4. Digite **S** e aperte **Enter**.
 
-> É o jeito **sem instalador**: você publica no GitHub e, lá na guilda,
-> é só dar dois cliques no `atualizar.bat` (ele faz o `git pull` e abre
-> o programa).
+O app abre sozinho no final e cria atalhos na Área de Trabalho e no Menu
+Iniciar.
+
+**Atualizar:** o app procura versão nova sempre que abre e se atualiza sozinho.
+Para procurar na hora, clique no botão **Versão**, no topo da tela.
+
+**Desinstalar:** Menu Iniciar > Caminho da Maestria > Desinstalar.
 
 ---
 
-## Releases (GitHub)
+## Primeiros passos
 
-| Arquivo | Para que serve |
+<img src="docs/imagens/login.png" alt="Tela de entrada, com as opções Entrar, Criar conta e Recuperar" width="640">
+
+1. Em **Criar conta**, escolha um nome de usuário, seu e-mail e uma senha.
+2. Clique no seu perfil, no topo, para abrir **Minha conta**: escolha a foto e
+   o nick.
+3. Tem o código de convite da sua guilda? Digite em **Minha conta > Guilda**.
+   Sem guilda, o resto do app funciona igual.
+4. Clique no card de um personagem e preencha os dados dele.
+
+Para não digitar a senha toda vez, marque **Entrar direto neste computador**.
+Use só em um PC que é seu.
+
+---
+
+## Funcionalidades
+
+| Quero... | Onde fica |
 |---|---|
-| `Caminho-da-Maestria-Instalador.zip` | o **instalador** (instala tudo, sem Python) |
-| `Caminho-da-Maestria.zip` | o programa pronto (e o que o `.exe` baixa para se atualizar) |
+| Ver a conta inteira | [Maestria](#maestria-a-sua-conta-inteira) |
+| Preencher um personagem | [Editar personagem](#editar-um-personagem) |
+| Marcar as dungeons da semana | [Missão Rápida](#missão-rápida-e-filtros) |
+| Saber o que falta no Despertar | [Árvore](#despertar-e-libertação) |
+| Usar durante o jogo | [Sobreposição](#sobreposição-no-jogo) |
+| Me comparar com a guilda | [Guilda e Ranking](#guilda-comparação-e-ranking) |
+| Ver o quanto evoluí | [Evolução](#evolução-semanal) |
+| Anotar a coleção de visuais | [Visual Chase](#visual-chase) |
+
+### Maestria: a sua conta inteira
+
+![Tela principal com o perfil, os totais da conta e os botões](docs/imagens/maestria.png)
+
+- Nível do Chaser, coleção de cartas e Ataque Total médio da conta.
+- Quantos personagens já fizeram cada dungeon e completaram o Despertar e a
+  Libertação.
+- Um card para cada um dos 25 personagens, com status, pet, títulos, Void,
+  acessórios e dungeons da semana.
+- **Exportar Excel** salva tudo em uma planilha.
+
+### Editar um personagem
+
+![Edição de um personagem, das pedras, das cartas e das propriedades do Void](docs/imagens/editar.gif)
+
+- Clique no **card** para editar status, títulos, pet, progresso e
+  equipamentos.
+- Clique em uma **peça do Void** para abrir só ela: pedra (+0 a +18), as 4
+  cartas e as 5 propriedades. As setas passam para a próxima peça.
+- A raridade de cada propriedade sai do valor que você digita, e o app marca
+  quais são as recomendadas.
+- Quando o Void Unificado ou o Apocalipse chega a 40, o número vira um botão que
+  desconta 40, com alguns segundos para desfazer.
+
+### Missão Rápida e filtros
+
+![Marcando dungeons na Missão Rápida e filtrando quem ainda falta](docs/imagens/missao.gif)
+
+- **Missão Rápida** marca as 7 dungeons semanais em poucos cliques, ou pelas
+  teclas **1 a 7**.
+- Ao marcar o Void, escolha o andar e o app soma no contador.
+- Os **filtros** mostram quem ainda não fez uma dungeon, quem não completou o
+  Despertar, a Libertação ou a Torre 30/30, e ordenam os personagens pelo Void.
+- As marcações zeram sozinhas toda **quarta-feira às 3h** (horário de Brasília).
+
+### Despertar e Libertação
+
+![Árvore do Despertar com a nota, o próximo passo e a edição de um núcleo](docs/imagens/arvore.gif)
+
+- Os 22 núcleos em uma árvore, com a **nota** do personagem e o **próximo passo**.
+- Clique em um núcleo para anotar status, valor e raridade. O app avisa se o
+  status é o ideal para aquela posição.
+
+### Sobreposição no jogo
+
+<img src="docs/imagens/sobreposicao.gif" alt="Painel da sobreposição marcando dungeons e trocando de personagem" align="right" width="260">
+
+Um painel pequeno que fica por cima do Grand Chase:
+
+- marque as dungeons sem sair do jogo;
+- reconhece com qual personagem você está jogando;
+- lê da tela os status, a árvore, o Level Chaser e a coleção, e pergunta antes
+  de salvar;
+- arraste para onde quiser, fixe a posição ou recolha.
+
+Funciona com o jogo em **janela** ou **janela sem borda**. Para ligar, abra
+**Minha conta > Sobreposição no jogo**.
+
+A leitura do Visual Chase pela tela ainda está em teste: confira os números
+antes de salvar.
+
+<br clear="right">
+
+### Guilda, comparação e ranking
+
+![Abrindo a conta de um membro, comparando personagens e vendo os rankings](docs/imagens/guilda.gif)
+
+- **Guilda:** os membros em ordem de Level Chaser. Clique em um perfil para ver
+  a conta, sem poder alterar nada.
+- **Comparar com o meu:** o seu personagem e o da outra pessoa lado a lado, com
+  a diferença em cada item.
+- **Ranking:** pódios de personagens mais fortes, Level Chaser, coleção,
+  dungeons e Ataque médio, além do campeão de cada personagem.
+- **Cada guilda criada no app tem o seu próprio ranking**, só com os membros dela.
+- **Ranking no Discord:** exclusivo da guilda **Akkatsuki**.
+
+### Evolução semanal
+
+Toda semana o app guarda uma foto do seu progresso. A guia **Evolução** mostra
+os gráficos, a variação e quem mais evoluiu. Dá para copiar ou salvar a imagem e
+mandar para os amigos.
+
+### Visual Chase
+
+![Janela do Visual Chase com o nível da coleção e os 12 status](docs/imagens/visual-chase.png)
+
+Anote o nível da coleção e os 12 status. O que já está no máximo fica amarelo, e
+a insígnia muda com o nível.
+
+### E também
+
+- **Discord:** vincule a conta em **Minha conta** e use `/status` no servidor da
+  guilda para atualizar um personagem com um print.
+- **Sem internet:** com **Memorizar conta** marcado, o app abre com a cópia deste
+  computador e envia as mudanças quando a conexão volta. Guilda e Ranking
+  precisam de internet.
+- **Sugestão:** mande ideias e avise sobre erros pelo próprio app, com até 3
+  prints. Você acompanha a resposta na mesma tela.
+
+<img src="docs/imagens/sugestao.png" alt="Guia Sugestão, com o formulário e as respostas" width="640">
 
 ---
 
-## Atualização automática
+## Problemas comuns
 
-**Toda vez que o programa abre**, ele confere no GitHub se tem commit
-novo e, se tiver, **atualiza sozinho** e abre de novo.
+**O app não abre e mostra "Unhandled exception in script", ou não se atualiza.**
+As versões 2.8.0 a 2.11.1 têm um erro na atualização automática. Feche o app e
+[instale a versão atual](#como-instalar) por cima, só uma vez. Seus dados e
+preferências continuam salvos.
 
-| Como o programa foi instalado | O que acontece |
-|---|---|
-| **Do repositório** (tem a pasta `.git`) | roda `git pull`, atualiza as dependências e reinicia |
-| **Do instalador / .exe** (sem `.git`) | baixa a última *Release* do GitHub, troca os arquivos e reinicia |
+**O antivírus acusou o arquivo.**
+Não clique em "Permitir". Confira se você baixou por esta página e avise a
+guilda, com um print do alerta.
 
-Nada trava: se a internet cair ou o GitHub estiver fora do ar, o programa
-abre normalmente.
+**"Erro ao copiar os arquivos" na instalação.**
+Feche todas as janelas do app e rode o `Instalar.cmd` de novo.
 
-### Publicar uma versão nova (para o `.exe` se atualizar)
+**A sobreposição não aparece.**
+Deixe o jogo em janela ou janela sem borda. Em tela cheia ela não funciona.
 
-1. Suba o número em **`src/versao_app.py`** e faça o commit:
-   - `1.0.0 → 1.0.1` correção (nada novo para o usuário)
-   - `1.0.0 → 1.1.0` novidade (funcionalidade nova)
-   - `1.0.0 → 2.0.0` mudança grande (muda o jeito de usar)
-2. Publique:
-
-```bash
-python scripts/publicar_release.py        # gera a release no GitHub
-```
-
-Esse script grava a versão (o commit), empacota o programa, **audita o
-pacote** (nenhum segredo pode passar) e publica a *Release* com o título
-"Caminho da Maestria 1.1.0". Ele **recusa** publicar um número que já saiu.
-Aí é só esperar: todo `.exe` instalado atualiza sozinho na próxima abertura,
-ou na hora, pelo botão **"Versão X.Y.Z"** da tela principal.
-
-> O nome técnico da release continua `v<data>-<commit>`: é por ele que os
-> `.exe` instalados descobrem que há versão nova. O número `1.1.0` é o que
-> aparece para o usuário.
-
-> Se você só mudou o **código** e usa o repositório nos PCs da guilda,
-> basta o `git push` normal — o `git pull` do startup traz a novidade.
+**Esqueci a senha.**
+Na tela de entrada, use **Esqueci minha senha** para receber um link por e-mail.
 
 ---
 
-## Rodar os testes
+## Privacidade
 
-```bash
-python -m pip install pytest==9.0.3
-
-# lógica pura: rápido, sem internet e sem janela (é o que roda no GitHub)
-python -m pytest
-
-# integração: Supabase (conta de teste) + janelas do app
-python -m pytest -m integracao
-```
-
-Os testes de lógica ficam em `tests/` e rodam no **GitHub Actions** a cada
-push (`.github/workflows/testes.yml`, Windows, Python 3.11 e 3.14).
-Os de integração são os scripts `teste_*.py` da raiz (dá para rodar um
-sozinho: `python tests/integracao/teste_perfil.py`). O `teste_zerar_semanais.py` fica fora da
-suíte e só roda com `--confirmar`.
-
-A conta de teste é `teste@teste.com`. A **senha não fica no repositório**:
-os testes leem a senha (nessa ordem) dos argumentos (`python tests/integracao/teste_x.py email senha`),
-da variável de ambiente `GC_TESTE_SENHA` ou do arquivo local `.env.teste`
-(ignorado pelo git), com a linha:
-
-```
-GC_TESTE_SENHA=a-senha-da-conta-de-teste
-```
+- Os membros da sua guilda podem **ver** o seu perfil e os seus personagens, mas
+  não o seu e-mail, e não podem alterar nada.
+- **O ranking no Discord é exclusivo da guilda Akkatsuki.** Só os nicks e os
+  resultados dos membros dela aparecem no canal. As outras guildas têm
+  o próprio ranking dentro do app, e nada delas é publicado lá.
+- A tela de quem responde às sugestões não mostra quem enviou. O sistema guarda a
+  ligação com a sua conta para você ver a resposta.
+- A sobreposição lê a tela do jogo no seu PC. Só quando ela não consegue ler a
+  lista do Despertar, pode enviar o recorte dessa lista (sem o seu nick) para o
+  Google Gemini.
+- O app não pede a senha do Grand Chase. Use uma senha diferente da do jogo.
 
 ---
 
-## Estrutura
+## Apoiar
 
-```
-app_grandchase.py     atalho para abrir pelo código (NÃO mover: o auto-update usa)
-iniciar.bat           prepara o .venv e abre (1ª vez)
-atualizar.bat         git pull + abre (PCs da guilda no modo git)
-requirements.txt      dependências (versões fixas) + constraints.txt
-Controle Grand Chase.spec   build do .exe (PyInstaller)
-src/                  o código do app
-scripts/              build, release, instalador, zerar semanal
-tools/                prévias, esboços, diagnóstico
-tests/                pytest (lógica pura) + tests/integracao/ (teste_*.py)
-sql/                  banco: schema, RLS e funções (SQL Editor do Supabase)
-assets/               imagens (fundo, retratos, ícones, QR do Pix)
-```
+O app é gratuito. Se quiser ajudar, use o botão **Apoiar** na tela principal.
 
-| Em `src/` | O que é |
-|---|---|
-| `app_grandchase.py` | tela principal (cenário, cards, perfil, botões) |
-| `app_filtros.py` / `app_missao.py` | filtros dos cards / Missão Rápida e zerar dungeons |
-| `app_salvamento.py` | carregar e salvar no Supabase, nível do chaser, preferências |
-| `app_arquivos.py` / `app_cartoes.py` | Excel, SQLite e tabela / cartões de estatística |
-| `config_app.py` / `dados_app.py` | constantes da tela / funções puras sobre as abas |
-| `login.py` / `auth.py` | tela de login e login no Supabase |
-| `card_personagem.py` | o card de cada personagem (com as regras de cor) |
-| `janela_*.py` | edição do personagem, perfil, doação, nível, missão rápida |
-| `tema_visual.py` / `tema_login.py` | cores, layout e cenário (PIL) |
-| `supabase_db.py` | acesso ao banco (tabelas, salvamento atômico, RLS) |
-| `atualizacao.py` / `assinatura.py` | auto-update e assinatura das releases |
-| `registro.py` | log de erros (`%LOCALAPPDATA%\Caminho da Maestria\gc_app.log`) |
-| `pix_pagamento.py` | chave Pix, payload e QR Code |
-| `opcoes.py` | as opções do Excel (listas de itens) |
-| `caminhos.py` | onde ficam os arquivos (fonte e .exe) |
+Somente o criador do app altera o programa e publica versões. Tem uma ideia ou
+achou um erro? Mande pela guia **Sugestão**.
 
-| Em `scripts/` | O que é |
-|---|---|
-| `publicar_release.py` | build + instalador + assinatura + release no GitHub |
-| `gerar_instalador.py` | monta o instalador (revisando o bundle por segredos) |
-| `auditoria_instalador.py` | revisa o `.zip` antes de distribuir |
-| `zerar_semanais_semanal.py` | zera as semanais (o pg_cron já faz no servidor) |
-
-O `HANDOFF.md` tem o histórico completo do projeto (leia antes de mexer).
-
----
-
-## Segurança
-
-- O repositório **não** tem nenhuma chave de serviço do banco: a única
-  chave no código é a **publishable key** do Supabase (chave pública,
-  feita para ficar dentro do aplicativo).
-- A `service_role key` (necessária só para a limpeza semanal local) fica
-  **fora** do repositório, em `%LOCALAPPDATA%\Caminho da Maestria\service_role.txt`
-  (veja `LEIA-ME-zerar-semanal.txt`).
-- `gerar_instalador.py` e `auditoria_instalador.py` **abortam** se
-  encontrarem `service_role`, `sb_secret_`, um JWT de serviço, uma chave
-  privada, uma senha ou um e-mail pessoal dentro do pacote.
-
----
-
-## Limpeza semanal das missões (no servidor)
-
-Todo **quarta-feira às 03h (Brasília)** o `pg_cron` do Supabase zera as
-missões semanais de **todas** as contas. O script SQL é o
-`sql/zerar_semanais_pg_cron.sql` (rode no SQL Editor do Supabase). Ver
-`LEIA-ME-zerar-semanal.txt`.
+Projeto de fã, sem vínculo com a KOG. Grand Chase e suas imagens pertencem aos
+seus donos; artes dos personagens via Grand Chase Wiki.
