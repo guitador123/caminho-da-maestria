@@ -20,7 +20,7 @@ customtkinter==6.0.0
 supabase==2.34.1
 
 # imagens (fundos, icones, QR Code, recorte dos retratos)
-pillow==12.3.0
+pillow==13.0.0
 
 # Excel (importar/exportar a planilha)
 pandas==3.0.3
@@ -33,7 +33,7 @@ numpy==2.4.6
 qrcode==8.2
 
 # assinatura das releases (confere a atualizacao do .exe)
-cryptography==49.0.0
+cryptography==51.0.1
 
 # OCR do Windows (lista da arvore do Despertar na sobreposicao)
 winrt-runtime==4.2.1

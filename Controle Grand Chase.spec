@@ -1,8 +1,36 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import os
+import sys
+
+from PyInstaller.utils.win32.versioninfo import (
+    FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo,
+    VarStruct, VSVersionInfo)
 
 block_cipher = None
+
+# o OpenSSL tem que ser o do proprio Python do build: sem isto o PyInstaller
+# pega o primeiro do PATH (vinha o do Git)
+_dlls = os.path.join(sys.base_prefix, 'Library', 'bin')
+if os.path.isdir(_dlls):
+    os.environ['PATH'] = _dlls + os.pathsep + os.environ.get('PATH', '')
+
+# nome e versao em Propriedades > Detalhes do .exe (um programa sem
+# identificacao parece mais suspeito para os antivirus)
+sys.path.insert(0, os.path.join(SPECPATH, 'src'))
+from versao_app import VERSAO  # noqa: E402
+_numeros = tuple(int(n) for n in VERSAO.split('.')) + (0,)
+identificacao = VSVersionInfo(
+    ffi=FixedFileInfo(filevers=_numeros, prodvers=_numeros),
+    kids=[StringFileInfo([StringTable('041604B0', [
+        StringStruct('CompanyName', 'Caminho da Maestria'),
+        StringStruct('FileDescription', 'Caminho da Maestria'),
+        StringStruct('FileVersion', VERSAO),
+        StringStruct('InternalName', 'Caminho da Maestria'),
+        StringStruct('OriginalFilename', 'Caminho da Maestria.exe'),
+        StringStruct('ProductName', 'Caminho da Maestria'),
+        StringStruct('ProductVersion', VERSAO)])]),
+          VarFileInfo([VarStruct('Translation', [0x0416, 1200])])])
 
 a = Analysis(
     # o codigo do app fica em src/ (o app_grandchase.py da raiz e so o
@@ -90,6 +118,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=os.path.join(SPECPATH, 'assets', 'app.ico'),
+    version=identificacao,
 )
 
 coll = COLLECT(
