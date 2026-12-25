@@ -30,6 +30,8 @@ STATUS = [
 _POR_CHAVE = {s[0]: s for s in STATUS}
 # o jogo nao diz o maximo do nivel: so evita um numero que nao cabe na tela
 NIVEL_MAXIMO = 9999
+# nivel em que cada insignia do jogo comeca (assets/visual_chase_<nivel>.png)
+INSIGNIAS = (0, 75, 150, 300, 500, 700)
 
 
 def _numero(valor):
@@ -62,6 +64,11 @@ def normalizar(dados):
         status[chave] = max(valor, maximo) if maximo < 0 else \
             min(max(valor, 0), maximo)
     return {"nivel": int(min(max(nivel, 0), NIVEL_MAXIMO)), "status": status}
+
+
+def insignia(nivel):
+    """O nivel inicial da insignia que o jogo mostra neste `nivel`."""
+    return max((i for i in INSIGNIAS if i <= nivel), default=INSIGNIAS[0])
 
 
 def ler_nivel(texto):

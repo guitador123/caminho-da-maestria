@@ -58,7 +58,7 @@ class VisualChaseMixin:
         canvas.create_image(x1, y1, anchor="nw", image=fotos[0], tags=(TAG,))
 
         meio = (y1 + y2) / 2
-        emblema = self._emblema_visual(lay.f(76))
+        emblema = self._emblema_visual(lay.f(76), dados["nivel"])
         if emblema is not None:
             fotos.append(ImageTk.PhotoImage(emblema))
             canvas.create_image(x1 + lay.w(52), meio, image=fotos[-1], tags=(TAG,))
@@ -122,8 +122,10 @@ class VisualChaseMixin:
             outline=tv.CORES["vidro_borda"] + (tv.CORES["vidro_borda_alfa"],))
         return img
 
-    def _emblema_visual(self, lado):
-        caminho = os.path.join(caminhos.assets_dir(), "assets", "visual_chase.png")
+    @staticmethod
+    def _emblema_visual(lado, nivel):
+        caminho = os.path.join(caminhos.assets_dir(), "assets",
+                               f"visual_chase_{vc.insignia(nivel)}.png")
         try:
             with Image.open(caminho) as img:
                 return img.convert("RGBA").resize((lado, lado), Image.LANCZOS)
