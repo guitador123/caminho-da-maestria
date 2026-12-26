@@ -192,8 +192,8 @@ class GrandChaseApp(FiltrosMixin, ArquivosMixin, SalvamentoMixin,
             self._iniciar_aviso_discord()
             # sobreposicao no jogo (preferencia deste PC; desligada nao roda)
             self.after(800, self._iniciar_sobreposicao)
-            # 1o login depois do reset de quarta: abre a evolucao sozinha
-            self.after(1500, self._verificar_resumo_semanal)
+            # (o resumo de quarta abre sozinho quando a conta termina de
+            # carregar: _conta_carregou, em app_evolucao.py)
         elif self.excel_path:
             self.load_excel(self.excel_path)
         else:

@@ -680,6 +680,12 @@ class PaginaEvolucao(PaginaBase):
         self._aviso = None
         self._job_aviso = None
 
+    def carregando(self):
+        """A conta ainda nao carregou: so o aviso, sem numeros."""
+        self.imagem = None
+        if self.visivel():
+            self.redesenhar(forcar=True)
+
     def definir(self, semanas, atual, destaque=None, nick=""):
         """Monta a pagina (imagem) com os dados; redesenha se visivel."""
         self.imagem = pagina_evolucao.montar(semanas, atual, destaque=destaque,

@@ -49,6 +49,7 @@ class SalvamentoMixin:
             return
         self._nota_sincronia = ""
         if not self._enviar_pendente_da_copia():
+            self._conta_carregou()        # ficou com a copia deste PC
             return
         try:
             self._limpar_abas()
@@ -73,6 +74,11 @@ class SalvamentoMixin:
                     self._montar_tela()
             except Exception:
                 falha("montar a tela depois de carregar a conta")
+            try:
+                if self.winfo_exists():
+                    self._conta_carregou()
+            except Exception:
+                falha("abrir a evolucao depois de carregar a conta")
 
         self._em_segundo_plano(self._buscar_conta, terminou)
 
