@@ -62,9 +62,12 @@ ESCALA_MAX = 1.6         # no QHD (2560)
 X_NOME_PECA = 66
 # Altura do card no design (escala 1.0). O app usa isso para escolher a
 # escala do card conforme a resolucao (para o card caber inteiro na tela).
-ALTURA_CARD_BASE = 1168       # +64 da faixa de status (15.1), +56 do pet (20),
+ALTURA_CARD_BASE = 1208       # +64 da faixa de status (15.1), +56 do pet (20),
                               # +48 do respiro, +18 da etiqueta e +32 da
-                              # barra de vista do Void
+                              # barra de vista do Void, +40 da frase
+                              # inteira do Despertar
+# linhas reservadas para o proximo passo do Despertar/Libertacao
+LINHAS_PASSO = 3
 # respiro entre as linhas do painel Void (o chip da pedra nao encosta)
 RESPIRO_PECA = 4
 # a faixa do pet (20), entre os status e o progresso
@@ -746,6 +749,18 @@ class CardPersonagem:
             texto = texto[:-1]
         return (texto + "\u2026") if texto else ""
 
+    def _quebrar_linhas(self, texto, tamanho, peso, largura_max):
+        """Quebra o texto em linhas que cabem na largura (px reais)."""
+        medida = self._fonte_obj(self.f(tamanho, peso))
+        linhas = [""]
+        for palavra in str(texto).split():
+            teste = f"{linhas[-1]} {palavra}".strip()
+            if linhas[-1] and medida.measure(teste) > largura_max:
+                linhas.append(palavra)
+            else:
+                linhas[-1] = teste
+        return linhas
+
     # ------------------------------------------------------- calculo altura -
     def _layout(self):
         """Geometria do card em unidades de DESIGN.
@@ -810,11 +825,11 @@ class CardPersonagem:
         L["bloco_titulo_y"] = 12
         L["bloco_texto_y"] = 12 + alt(12, "bold") + 2
         # bloco unico DESPERTAR · LIBERTACAO: titulo, mini-arvore (2 linhas
-        # de 36), uma linha com o proximo passo. bloco_h (o bloco antigo)
-        # fica so de referencia para as alturas
-        L["arvore_h"] = 76          # bloco < os 2 antigos e <= 152 (testes)
+        # de 36) e o proximo passo inteiro. O espaco e sempre o de 3 linhas
+        # (a frase mais longa), para os cards ficarem alinhados entre si
+        L["arvore_h"] = 76
         L["bloco_arvore_h"] = (10 + alt(12, "bold") + 4 + L["arvore_h"] + 4
-                               + alt(11) + 10)
+                               + LINHAS_PASSO * alt(11, "bold") + 10)
         L["blocos_fim_y"] = L["dung_fim_y"] + L["bloco_arvore_h"] + 12
 
         # --- equipamentos ---
@@ -1362,16 +1377,16 @@ class CardPersonagem:
             self._anel_nota(MARGEM + largura - 14 - 25, topo + lay["arvore_h"] / 2,
                             25, nota)
 
-        # proximo passo, cortado com reticencias se nao couber
-        linha = passo
-        maximo = (largura - 28) * self.s
-        fonte = self._fonte_obj(self.f(11, "bold"))
-        while len(linha) > 1 and fonte.measure(linha) > maximo:
-            linha = linha[:-2].rstrip() + "\u2026" if linha.endswith("\u2026") \
-                else linha[:-1].rstrip() + "\u2026"
+        # proximo passo, inteiro (se um dia passar de 3 linhas, letra menor)
+        for tamanho in (11, 10, 9, 8):
+            linhas = self._quebrar_linhas(passo, tamanho, "bold",
+                                          (largura - 28) * self.s)
+            if len(linhas) <= LINHAS_PASSO:
+                break
         cor_passo = "#7ef0b0" if passo == "\u00c1rvore perfeita" else CORES["suave"]
-        self.create_text(MARGEM + 14, topo + lay["arvore_h"] + 4, text=linha,
-                         font=self.f(11, "bold"), fill=cor_passo, anchor="nw")
+        self.create_text(MARGEM + 14, topo + lay["arvore_h"] + 4,
+                         text="\n".join(linhas),
+                         font=self.f(tamanho, "bold"), fill=cor_passo, anchor="nw")
 
         if self.ao_despertar:
             # area clicavel do bloco inteiro (como a faixa do pet)
