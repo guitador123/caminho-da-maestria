@@ -634,23 +634,25 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         coluna, linha = i // max(1, por_coluna), i % max(1, por_coluna)
         x = MARGEM + 24 + coluna * (meia + VAO)
         ly = y + 58 + linha * altura_linha
-        _texto(d, (x, ly + 12), f"{i + 1}.", 13, APAGADO, ancora="lm")
-        _texto(d, (x + 30, ly + 12), nome, 15, TEXTO, "semi", ancora="lm")
-        _sparkline(d, (x + 118, ly + 3, x + 190, ly + 21), serie, LILAS)
-        _texto(d, (x + 304, ly + 12), numero(atual_poder), 15, TEXTO, "bold",
-               ancora="rm")
-        direita = x + meia - 48
-        _texto(d, (direita, ly + 12),
-               f"{diferenca_texto(dif)} na semana" if dif else
-               ("sem mudança" if dif == 0 else "—"), 12,
-               _cor_da_diferenca(dif), "semi", ancora="rm")
-        # embaixo: o primeiro valor registrado e quanto mudou desde entao
+        meio = ly + 21
+        _texto(d, (x, meio), f"{i + 1}.", 13, APAGADO, ancora="lm")
+        _texto(d, (x + 30, meio), nome, 15, TEXTO, "semi", ancora="lm")
+        # valor inicial (1a semana registrada) -> grafico -> valor atual
         comeco, total = h.desde_o_comeco(serie)
         if comeco is not None:
-            _texto(d, (x + 304, ly + 31), f"começou em {numero(comeco)}", 12,
-                   SUAVE, ancora="rm")
-            _texto(d, (direita, ly + 31), f"{diferenca_texto(total)} no total"
-                   if total else "sem mudança no total", 12,
+            _texto(d, (x + 156, meio), numero(comeco), 13, SUAVE, "semi",
+                   ancora="rm")
+        _sparkline(d, (x + 166, meio - 9, x + 222, meio + 9), serie, LILAS)
+        _texto(d, (x + 308, meio), numero(atual_poder), 15, TEXTO, "bold",
+               ancora="rm")
+        direita = x + meia - 48
+        _texto(d, (direita, meio - 9 if comeco is not None else meio),
+               f"{diferenca_texto(dif)} na semana" if dif else
+               ("0 na semana" if dif == 0 else "—"), 12,
+               _cor_da_diferenca(dif), "semi", ancora="rm")
+        if comeco is not None:
+            _texto(d, (direita, meio + 10), f"{diferenca_texto(total)} no total"
+                   if total else "0 no total", 12,
                    _cor_da_diferenca(total), "semi", ancora="rm")
     y += altura_painel + 16
 
