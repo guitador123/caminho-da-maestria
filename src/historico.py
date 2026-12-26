@@ -183,6 +183,22 @@ def evolucao_personagens(semanas):
     return sorted(saida, key=lambda item: item[2], reverse=True)
 
 
+def desde_o_comeco(serie):
+    """(primeiro valor registrado, quanto mudou ate o ultimo) de uma serie
+    de Ataque Total; (None, None) sem duas semanas para comparar."""
+    valores = [v for v in serie if v is not None]
+    if len(valores) < 2:
+        return None, None
+    return valores[0], valores[-1] - valores[0]
+
+
+def pecas_por_personagem(semana):
+    """[(nome, pecas do Void que tem)] do mais forte para o mais fraco."""
+    itens = sorted(semana["personagens"].items(),
+                   key=lambda item: item[1]["poder"], reverse=True)
+    return [(nome, p["pecas"]) for nome, p in itens]
+
+
 def destaques_da_semana(semanas):
     """(mais, menos): o personagem que mais e o que menos evoluiu o Ataque
     Total na ultima semana da lista. Cada um e um dict com nome, poder,

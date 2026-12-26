@@ -40,6 +40,17 @@ AMARELO = (245, 196, 81)
 LARANJA = (251, 146, 60)          # o Level Chaser
 CIANO = (56, 189, 248)            # a colecao de cartas
 GRADE = (61, 52, 96)
+VIDRO = (27, 18, 50)              # a cor dos paineis (contorno dos numeros)
+# uma cor fixa por desafio, conferidas para daltonismo no fundo dos paineis
+CORES_DESAFIOS = {
+    "void4": (51, 140, 237), "altardarunha": (231, 102, 36),
+    "caminhoabissal": (0, 168, 136), "fornalhainfernal": (210, 142, 5),
+    "void123": (226, 77, 139), "torredasilusoes": (10, 172, 35),
+    "terradojulgamento": (152, 135, 239),
+}
+# semanas que cabem nos graficos com o numero de cada uma legivel (o
+# comeco de cada personagem usa o historico inteiro)
+SEMANAS_NOS_GRAFICOS = 10
 
 _ARQUIVOS_FONTE = {
     "normal": "segoeui.ttf", "semi": "seguisb.ttf",
@@ -172,10 +183,11 @@ def _grafico_linha(d, caixa, rotulos, valores, cor, parcial_ultimo):
         d.line((area_x1, y, x2, y), fill=GRADE, width=1)
         _texto(d, (area_x1 - 10, y), curto(valor), 12, APAGADO, ancora="rm")
     n = len(valores)
-    passo = (x2 - area_x1 - 30) / max(1, n - 1)
+    folga = 28                    # o numero do 1o ponto nao encosta no eixo
+    passo = (x2 - area_x1 - folga - 15) / max(1, n - 1)
     pontos = []
     for i, valor in enumerate(valores):
-        x = area_x1 + 15 + (passo * i if n > 1 else (x2 - area_x1 - 30) / 2)
+        x = (area_x1 + folga + passo * i if n > 1 else (area_x1 + x2) / 2)
         y = None if valor is None else \
             y2 - (y2 - y1) * (valor - menor) / (maior - menor)
         pontos.append((x, y))
@@ -193,10 +205,16 @@ def _grafico_linha(d, caixa, rotulos, valores, cor, parcial_ultimo):
                       fill=FUNDO, outline=cor, width=3)
         else:
             d.ellipse((x - raio, y - raio, x + raio, y + raio), fill=cor)
-    if validos:
-        i, (x, y) = validos[-1]
-        _texto(d, (x, y - 14), numero(valores[i]), 13, TEXTO, "semi",
-               ancora="mb")
+    # o numero de cada semana; num "vale" (ou quando a linha desce ate a
+    # ultima semana) ele vai embaixo do ponto, para a linha nao cobrir
+    for k, (i, (x, y)) in enumerate(validos):
+        vizinhos = [validos[j][1][1] for j in (k - 1, k + 1)
+                    if 0 <= j < len(validos)]
+        embaixo = (bool(vizinhos) and all(v < y - 4 for v in vizinhos)
+                   and (len(vizinhos) == 2 or k > 0) and y + 24 < y2 + 10)
+        d.text((x, y + 11 if embaixo else y - 11), numero(valores[i]),
+               font=_fonte(13, "semi"), fill=TEXTO, stroke_width=3,
+               stroke_fill=VIDRO, anchor="mt" if embaixo else "mb")
 
 
 def _tracejado(d, a, b, cor, traco=8):
@@ -209,38 +227,116 @@ def _tracejado(d, a, b, cor, traco=8):
                 xa + (xb - xa) * t2, ya + (yb - ya) * t2), fill=cor, width=3)
 
 
-def _grafico_barras(d, caixa, rotulos, series, maximo, parcial_ultimo):
-    """Barras empilhadas por semana. series = [(valores, cor), ...]."""
-    x1, y1, x2, y2 = caixa
-    area_x1 = x1 + 40
-    eixo = marcas(0, max(1, maximo), quantas=4)
-    maximo = eixo[-1]
-    for valor in eixo:
-        y = y2 - (y2 - y1) * valor / maximo
-        d.line((area_x1, y, x2, y), fill=GRADE, width=1)
-        _texto(d, (area_x1 - 8, y), numero(valor), 12, APAGADO, ancora="rm")
+ALTURA_BARRAS = 210
+ALTURA_LINHA_TABELA = 24
+COLUNA_NOMES = 170
+
+
+def altura_barras(series):
+    """Altura do painel de barras com a tabela de `series` linhas."""
+    return 78 + ALTURA_BARRAS + 40 + series * ALTURA_LINHA_TABELA + 14
+
+
+def _barras_com_tabela(d, x, y, largura, rotulos, series, parcial_ultimo):
+    """Barras empilhadas por semana e, embaixo de cada uma, o numero exato
+    de cada parte. series = [(nome, valores, cor), ...], de baixo para cima
+    (a tabela segue a ordem da pilha, de cima para baixo)."""
     n = len(rotulos)
-    largura_faixa = (x2 - area_x1) / max(1, n)
-    largura_barra = min(46, largura_faixa * 0.6)
-    for i in range(n):
-        cx = area_x1 + largura_faixa * (i + 0.5)
+    totais = [sum(v[i] or 0 for _n, v, _c in series) for i in range(n)]
+    eixo = marcas(0, max(1, *totais), quantas=4)
+    maximo = eixo[-1]
+    area_x1, x2, y2 = x + COLUNA_NOMES, x + largura, y + ALTURA_BARRAS
+    for valor in eixo:
+        gy = y2 - ALTURA_BARRAS * valor / maximo
+        d.line((area_x1, gy, x2, gy), fill=GRADE, width=1)
+        _texto(d, (area_x1 - 10, gy), numero(valor), 12, APAGADO, ancora="rm")
+    faixa = (x2 - area_x1) / max(1, n)
+    meia_barra = min(56, faixa * 0.6) / 2
+    centros = [area_x1 + faixa * (i + 0.5) for i in range(n)]
+    for i, cx in enumerate(centros):
         base = y2
-        total = 0
-        for valores, cor in series:
-            valor = valores[i] or 0
-            total += valor
-            altura = (y2 - y1) * valor / maximo
+        for _nome, valores, cor in series:
+            altura = ALTURA_BARRAS * (valores[i] or 0) / maximo
             if altura <= 0:
                 continue
-            caixa_barra = (cx - largura_barra / 2, base - altura,
-                           cx + largura_barra / 2, base)
-            if parcial_ultimo and i == n - 1:
-                d.rectangle(caixa_barra, outline=cor, width=2)
+            # 2 px de vao entre as partes
+            topo = min(base - altura + 2, base - 1)
+            caixa = (cx - meia_barra, topo, cx + meia_barra, base)
+            if parcial_ultimo and i == n - 1 and base - topo > 6:
+                d.rectangle(caixa, outline=cor, width=2)
             else:
-                d.rectangle(caixa_barra, fill=cor)
+                d.rectangle(caixa, fill=cor)
             base -= altura
-        _texto(d, (cx, base - 6), numero(total), 12, TEXTO, "semi", ancora="mb")
-        _texto(d, (cx, y2 + 12), rotulos[i], 12, SUAVE, ancora="mt")
+        _texto(d, (cx, base - 5), numero(totais[i]), 14, TEXTO, "bold",
+               ancora="mb")
+        _texto(d, (cx, y2 + 10), rotulos[i], 12, SUAVE, ancora="mt")
+    for k, (nome, valores, cor) in enumerate(reversed(series)):
+        ly = y2 + 40 + (k + 0.5) * ALTURA_LINHA_TABELA
+        d.line((x, ly - ALTURA_LINHA_TABELA / 2, x2,
+                ly - ALTURA_LINHA_TABELA / 2), fill=GRADE, width=1)
+        d.rounded_rectangle((x, ly - 6, x + 12, ly + 6), radius=3, fill=cor)
+        _texto(d, (x + 20, ly), nome, 13, SUAVE, ancora="lm")
+        for cx, valor in zip(centros, valores):
+            _texto(d, (cx, ly), numero(valor or 0), 13,
+                   TEXTO if valor else APAGADO, "semi", ancora="mm")
+
+
+ALTURA_LINHA_PECAS = 27
+
+
+def _marca(d, cx, cy, tem):
+    """O check verde (tem) ou o X vermelho (falta)."""
+    if tem:
+        d.line((cx - 6, cy, cx - 2, cy + 5, cx + 7, cy - 5), fill=VERDE,
+               width=3, joint="curve")
+    else:
+        d.line((cx - 4, cy - 4, cx + 4, cy + 4), fill=VERMELHO, width=2)
+        d.line((cx - 4, cy + 4, cx + 4, cy - 4), fill=VERMELHO, width=2)
+
+
+def _quem_tem_as_pecas(img, y, semana):
+    """Painel: cada personagem numa linha e cada peca numa coluna."""
+    linhas = h.pecas_por_personagem(semana)
+    pecas = h.EQUIPAMENTOS + h.ACESSORIOS
+    altura = 104 + (len(linhas) + 1) * ALTURA_LINHA_PECAS + 14
+    img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura))
+    d = ImageDraw.Draw(img)
+    x1, x2 = MARGEM + 24, LARGURA - MARGEM - 24
+    _titulo_secao(d, x1, y + 22, "Peças do Void: quem tem e quem falta")
+    lx = x2 - 122
+    for tem, nome in ((True, "tem"), (False, "falta")):
+        _marca(d, lx, y + 31, tem)
+        _texto(d, (lx + 14, y + 31), nome, 13, SUAVE, ancora="lm")
+        lx += 68
+    col1, largura_col = x1 + 130, (x2 - x1 - 130 - 62) / len(pecas)
+    centros = [col1 + largura_col * (i + 0.5) for i in range(len(pecas))]
+    # os acessorios um pouco separados dos equipamentos
+    centros = [cx + (10 if i >= len(h.EQUIPAMENTOS) else 0)
+               for i, cx in enumerate(centros)]
+    _texto(d, (centros[0] - 24, y + 54), "EQUIPAMENTOS", 11, ROXO, "bold")
+    _texto(d, (centros[len(h.EQUIPAMENTOS)] - 24, y + 54), "ACESSÓRIOS", 11,
+           LILAS, "bold")
+    for cx, (_chave, rotulo) in zip(centros, pecas):
+        _texto(d, (cx, y + 84), rotulo, 12, SUAVE, ancora="mm")
+    ly = y + 98
+    for nome, tem in linhas:
+        d.line((x1, ly, x2, ly), fill=GRADE, width=1)
+        cy = ly + ALTURA_LINHA_PECAS / 2
+        _texto(d, (x1, cy), nome, 14, TEXTO, "semi", ancora="lm")
+        for cx, (chave, _rotulo) in zip(centros, pecas):
+            _marca(d, cx, cy, chave in tem)
+        completo = len(tem) == len(pecas)
+        _texto(d, (x2, cy), f"{len(tem)}/{len(pecas)}", 13,
+               VERDE if completo else TEXTO, "semi", ancora="rm")
+        ly += ALTURA_LINHA_PECAS
+    d.line((x1, ly, x2, ly), fill=SUAVE, width=1)
+    cy = ly + ALTURA_LINHA_PECAS / 2 + 2
+    _texto(d, (x1, cy), "Quantos faltam", 13, SUAVE, "semi", ancora="lm")
+    for cx, (chave, _rotulo) in zip(centros, pecas):
+        faltam = sum(chave not in tem for _nome, tem in linhas)
+        _texto(d, (cx, cy), str(faltam), 13, TEXTO if faltam else VERDE,
+               "bold", ancora="mm")
+    return img, altura
 
 
 def _barra_horizontal(d, x, y, largura, rotulo, valor, maximo, cor,
@@ -376,7 +472,7 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         titulo = (f"Semana de {inicio.strftime('%d/%m')} a "
                   f"{fim.strftime('%d/%m/%Y')}")
 
-    img = Image.new("RGB", (LARGURA, 3200), FUNDO)
+    img = Image.new("RGB", (LARGURA, 6000), FUNDO)
     y = _cabecalho(img, titulo, nick) + 6
     largura_util = LARGURA - 2 * MARGEM
 
@@ -439,16 +535,19 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         img = _destaques(img, y, destaques)
         y += ALTURA_DESTAQUE + VAO
 
-    rotulos = [rotulo_semana(s) for s in todas]
+    visiveis = todas[-SEMANAS_NOS_GRAFICOS:]
+    rotulos = [rotulo_semana(s) for s in visiveis]
+    sufixo = (f" (últimas {len(visiveis)} semanas)"
+              if len(visiveis) < len(todas) else "")
 
     # --- ataque total medio por semana -----------------------------------
     altura_painel = 300
     img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura_painel))
     d = ImageDraw.Draw(img)
-    _titulo_secao(d, MARGEM + 24, y + 22, "Ataque Total médio da conta")
+    _titulo_secao(d, MARGEM + 24, y + 22, "Ataque Total médio da conta" + sufixo)
     _grafico_linha(d, (MARGEM + 24, y + 70, LARGURA - MARGEM - 30,
                        y + altura_painel - 50),
-                   rotulos, [h.ataque_medio(s) for s in todas], ROXO, parcial)
+                   rotulos, [h.ataque_medio(s) for s in visiveis], ROXO, parcial)
     y += altura_painel + VAO
 
     # --- level chaser e colecao de cartas por semana (lado a lado) -------
@@ -463,38 +562,26 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         _titulo_secao(d, x + 24, y + 22, titulo_painel)
         _grafico_linha(d, (x + 24, y + 70, x + meia - 30,
                            y + altura_painel - 50),
-                       rotulos, [s.get(chave) for s in todas], cor, parcial)
+                       rotulos, [s.get(chave) for s in visiveis], cor, parcial)
     y += altura_painel + VAO
 
-    # --- pecas e desafios por semana (lado a lado) -----------------------
-    altura_painel = 290
-    quantos = max(len(s["personagens"]) for s in todas) or 1
-    for lado, (titulo_painel, series, maximo, legenda) in enumerate([
+    # --- pecas e desafios por semana (com o numero de cada parte) --------
+    contagens = [h.contagem_pecas(s) for s in visiveis]
+    feitos = [h.contagem_desafios(s)["por_desafio"] for s in visiveis]
+    for titulo_painel, series in (
             ("Peças do Void por semana",
-             [([h.contagem_pecas(s)["equipamentos"] for s in todas], ROXO),
-              ([h.contagem_pecas(s)["acessorios"] for s in todas], LILAS)],
-             quantos * (len(h.EQUIPAMENTOS) + len(h.ACESSORIOS)),
-             [("Equipamentos", ROXO), ("Acessórios", LILAS)]),
+             [("Equipamentos", [c["equipamentos"] for c in contagens], ROXO),
+              ("Acessórios", [c["acessorios"] for c in contagens], LILAS)]),
             ("Desafios semanais feitos",
-             [([h.contagem_desafios(s)["total"] for s in todas], AMARELO)],
-             max(h.contagem_desafios(s)["maximo"] for s in todas),
-             [("Desafios", AMARELO)])]):
-        x = MARGEM + lado * (meia + VAO)
-        img = _painel(img, (x, y, x + meia, y + altura_painel))
+             [(rotulo, [f[chave] for f in feitos], CORES_DESAFIOS[chave])
+              for chave, rotulo in h.DESAFIOS])):
+        altura_painel = altura_barras(len(series))
+        img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura_painel))
         d = ImageDraw.Draw(img)
-        _titulo_secao(d, x + 24, y + 22, titulo_painel)
-        lx = x + 24
-        for nome, cor in legenda:
-            d.rounded_rectangle((lx, y + 48, lx + 12, y + 60), radius=3,
-                                fill=cor)
-            _texto(d, (lx + 18, y + 54), nome, 12, SUAVE, ancora="lm")
-            lx += 28 + _largura(nome, 12)
-        maior = max(sum(v[i] or 0 for v, _ in series)
-                    for i in range(len(todas)))
-        _grafico_barras(d, (x + 24, y + 96, x + meia - 20,
-                            y + altura_painel - 46),
-                        rotulos, series, max(maior, 1), parcial)
-    y += altura_painel + VAO
+        _titulo_secao(d, MARGEM + 24, y + 22, titulo_painel + sufixo)
+        _barras_com_tabela(d, MARGEM + 24, y + 78, largura_util - 48, rotulos,
+                           series, parcial)
+        y += altura_painel + VAO
 
     # --- pecas por tipo (semana em destaque) ------------------------------
     linhas = max(len(h.EQUIPAMENTOS), len(h.ACESSORIOS))
@@ -512,6 +599,10 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
         for linha, (chave, rotulo) in enumerate(grupo):
             _barra_horizontal(d, x, y + 74 + linha * 30, meia - 48, rotulo,
                               pecas["por_peca"][chave], n, cor)
+    y += altura_painel + VAO
+
+    # --- quem tem e quem falta (semana em destaque) ----------------------
+    img, altura_painel = _quem_tem_as_pecas(img, y, semana)
     y += altura_painel + VAO
 
     # --- desafios por tipo (semana em destaque) -----------------------
@@ -533,23 +624,34 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
     # ate a semana em destaque (a mesma dos numeros do topo)
     evolucao = h.evolucao_personagens(todas[:indice + 1])
     por_coluna = (len(evolucao) + 1) // 2
-    altura_linha = 34
+    altura_linha = 50
     altura_painel = 66 + max(1, por_coluna) * altura_linha + 14
     img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura_painel))
     d = ImageDraw.Draw(img)
-    _titulo_secao(d, MARGEM + 24, y + 22, "Ataque Total por personagem "
-                                          "(e a variação na semana)")
+    _titulo_secao(d, MARGEM + 24, y + 22, "Ataque Total por personagem: "
+                                          "do começo até agora")
     for i, (nome, serie, atual_poder, dif) in enumerate(evolucao):
         coluna, linha = i // max(1, por_coluna), i % max(1, por_coluna)
         x = MARGEM + 24 + coluna * (meia + VAO)
         ly = y + 58 + linha * altura_linha
         _texto(d, (x, ly + 12), f"{i + 1}.", 13, APAGADO, ancora="lm")
         _texto(d, (x + 30, ly + 12), nome, 15, TEXTO, "semi", ancora="lm")
-        _sparkline(d, (x + 150, ly + 3, x + 230, ly + 21), serie, LILAS)
-        _texto(d, (x + 330, ly + 12), numero(atual_poder), 15, TEXTO, "bold",
+        _sparkline(d, (x + 118, ly + 3, x + 190, ly + 21), serie, LILAS)
+        _texto(d, (x + 304, ly + 12), numero(atual_poder), 15, TEXTO, "bold",
                ancora="rm")
-        _texto(d, (x + meia - 48, ly + 12), diferenca_texto(dif) or "—", 13,
+        direita = x + meia - 48
+        _texto(d, (direita, ly + 12),
+               f"{diferenca_texto(dif)} na semana" if dif else
+               ("sem mudança" if dif == 0 else "—"), 12,
                _cor_da_diferenca(dif), "semi", ancora="rm")
+        # embaixo: o primeiro valor registrado e quanto mudou desde entao
+        comeco, total = h.desde_o_comeco(serie)
+        if comeco is not None:
+            _texto(d, (x + 304, ly + 31), f"começou em {numero(comeco)}", 12,
+                   SUAVE, ancora="rm")
+            _texto(d, (direita, ly + 31), f"{diferenca_texto(total)} no total"
+                   if total else "sem mudança no total", 12,
+                   _cor_da_diferenca(total), "semi", ancora="rm")
     y += altura_painel + 16
 
     # --- rodape -----------------------------------------------------------
