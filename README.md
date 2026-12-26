@@ -121,7 +121,8 @@ Rápida: Alternar**.
 - As marcações zeram sozinhas toda **quarta-feira às 3h** (horário de Brasília).
 
 **Filtros:** mostram quem ainda não fez uma dungeon, quem não completou o
-Despertar, a Libertação ou a Torre 30/30, e ordenam os personagens pelo Void.
+Despertar, a Libertação ou a Torre 30/30, quem tem núcleo com status errado ou
+abaixo de Épico+, e ordenam os personagens pelo Void.
 
 ### Despertar e Libertação
 

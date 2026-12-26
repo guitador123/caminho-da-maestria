@@ -14,6 +14,8 @@ Regras:
     das dungeons marcadas (ex.: Caminho Abissal ou Torre das Ilusoes desta
     semana).
   - "Progresso incompleto": fica quem esta incompleto em TODOS os marcados.
+    Os dois de nucleo olham so os apoios ja desbloqueados: status diferente
+    do ideal da posicao, e cor abaixo de Epico.
 
 Atencao a Torre das Ilusoes: o nome aparece nas DUAS abas. Na Geral e o
 andar do mes ("30 / 30"); na Semanais e "fez esta semana"
@@ -21,9 +23,11 @@ andar do mes ("30 / 30"); na Semanais e "fez esta semana"
 progresso ("torre30") usa o andar da Geral.
 """
 
+import arvore_despertar as arvore
 from card_personagem import (DUNGEONS as DUNGEONS_CARD, TORRE_MAX, _fracao,
                              _inteiro)
-from dados_app import _coluna_dungeon_semanal, _num, _verdadeiro
+from dados_app import (_coluna_dungeon_semanal, _coluna_no_df, _num,
+                       _verdadeiro)
 from opcoes import normalizar
 
 
@@ -66,6 +70,17 @@ def dados_filtro(df_geral, df_semanais, nome):
                        or geral.get("libertacao_epicos"))
         libertacao = (lib_nuc == 9 and lib_epi == 4)
 
+    # --- nucleos (a coluna tem o nome do banco ou o rotulo da tela) ---
+    coluna_arvore = _coluna_no_df(df_geral, arvore.COLUNA_ARVORE)
+    certos, tudo_epico = arvore.nucleos_em_dia(
+        geral.get(coluna_arvore), str(nome),
+        geral.get("Libertação") or geral.get("libertacao"),
+        nucleo=geral.get("Núcleo") or geral.get("nucleo"), epicos=epicos[0],
+        libertacao_nucleos=_num(geral.get("Libertação Núcleos")
+                                or geral.get("libertacao_nucleos")),
+        libertacao_epicos=_num(geral.get("Libertação Épicos+")
+                               or geral.get("libertacao_epicos")))
+
     # --- torre: o andar (o mesmo numero do card) ---
     andar = _inteiro(geral.get("Torre Das Ilusões")
                      or geral.get("torre_das_ilusoes"))
@@ -73,7 +88,8 @@ def dados_filtro(df_geral, df_semanais, nome):
     return {"vazio_uni": vazio_uni, "vazio_apo": vazio_apo,
             "ataque": _num(geral.get("Poder") or geral.get("poder")),
             "mazmorras": mazmorras, "despertar": despertar,
-            "libertacao": libertacao, "torre30": andar >= TORRE_MAX}
+            "libertacao": libertacao, "torre30": andar >= TORRE_MAX,
+            "nucleos_certos": certos, "nucleos_epicos": tudo_epico}
 
 
 def _fez(mazmorras, chave):

@@ -397,6 +397,35 @@ def de_contadores(nucleo, libertacao_nucleos):
     return saida
 
 
+def nucleos_em_dia(texto, personagem, estado, nucleo=None, epicos=0,
+                   libertacao_nucleos=None, libertacao_epicos=0):
+    """(status certos?, tudo Epico+?) dos apoios DESBLOQUEADOS.
+
+    Bloqueado nao conta (e outro filtro), nem a Libertacao que nao foi
+    feita. Sem status anotado nao da para dizer que esta errado. O Epico+
+    segue a pagina da arvore: enquanto a parte nao tem nenhuma cor anotada,
+    vale o contador salvo.
+    """
+    nucleos = (ler(texto) if anotada(texto)
+               else de_contadores(nucleo, libertacao_nucleos))
+    partes = [(0, TOTAL_DESPERTAR, epicos)]
+    if _libertacao_conta(estado):
+        partes.append((TOTAL_DESPERTAR, TOTAL_NUCLEOS, libertacao_epicos))
+    certos = tudo_epico = True
+    for inicio, fim, salvo in partes:
+        apoios = [(i, nucleos[i]) for i in range(inicio, fim)
+                  if nucleos[i] is not None and NUCLEOS[i]["tipo"] == "apoio"]
+        if any(p.get("status") and p["status"] != perfeito(personagem, i)
+               for i, p in apoios):
+            certos = False
+        if any(p.get("cor") for _i, p in apoios):
+            salvo = sum(1 for _i, p in apoios
+                        if p.get("cor") in EPICOS_OU_MAIS)
+        if salvo < len(apoios):
+            tudo_epico = False
+    return certos, tudo_epico
+
+
 # ------------------------------------------------------------- desenho --
 # Posicoes dos nucleos na tela do jogo (1920 de largura), na ordem do
 # caminho. Despertar: principais numa linha (y 250) e, entre dois

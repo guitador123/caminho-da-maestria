@@ -26,6 +26,8 @@ FILTRO_PROGRESSO = [
     ("despertar", "Não completou o despertar"),
     ("libertacao", "Não completou a libertação"),
     ("torre30", "Não completou a Torre (30/30)"),
+    ("nucleos_certos", "Núcleos com status errado"),
+    ("nucleos_epicos", "Núcleos abaixo de Épico+"),
 ]
 
 # Modos da Missao Rapida (apenas UM por vez)

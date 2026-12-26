@@ -99,11 +99,11 @@ PASTA_PERFIL = "perfil"
 # ------------------------------------------------------- barra de filtros --
 # (acima dos cards, depois do hero)
 FILTROS_BUSCA = (56, 872, 1096, 916)
-FILTROS_PAINEL1 = (56, 928, 400, 1142)
-FILTROS_PAINEL2 = (412, 928, 756, 1142)
-FILTROS_PAINEL3 = (768, 928, 1096, 1142)
+FILTROS_PAINEL1 = (56, 928, 400, 1182)
+FILTROS_PAINEL2 = (412, 928, 756, 1182)
+FILTROS_PAINEL3 = (768, 928, 1096, 1182)
 # a grade de cards comeca depois da barra
-FILTROS_FIM = 1166
+FILTROS_FIM = 1206
 
 # opcao do MODO da Missao Rapida (check embaixo do botao "Missao Rapida")
 MISSAO_MODO = (802, 243, 1009, 267)
