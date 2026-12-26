@@ -110,7 +110,10 @@ class FiltrosMixin:
                                  lambda e: self.canvas.configure(cursor=""))
             y += lay.f(31)
 
-        # texto de ajuda (quebrado para caber dentro do painel)
+        # texto de ajuda (quebrado para caber dentro do painel): comeca na
+        # mesma altura nos 3 paineis, abaixo da lista mais comprida
+        y = y1 + lay.f(48) + lay.f(31) * max(
+            len(FILTRO_MAZMORRAS), len(FILTRO_VOID), len(FILTRO_PROGRESSO))
         for linha in self._quebrar(ajuda, 10, largura - lay.f(32)):
             self._texto(x1 + lay.f(16), y + lay.f(6), linha, 10,
                         cor=tv.CORES["olho"], tags=("filtros",))

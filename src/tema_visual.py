@@ -99,9 +99,9 @@ PASTA_PERFIL = "perfil"
 # ------------------------------------------------------- barra de filtros --
 # (acima dos cards, depois do hero)
 FILTROS_BUSCA = (56, 872, 1096, 916)
-FILTROS_PAINEL1 = (56, 928, 400, 1182)
-FILTROS_PAINEL2 = (412, 928, 756, 1182)
-FILTROS_PAINEL3 = (768, 928, 1096, 1182)
+FILTROS_PAINEL1 = (56, 928, 394, 1182)
+FILTROS_PAINEL2 = (407, 928, 745, 1182)
+FILTROS_PAINEL3 = (758, 928, 1096, 1182)
 # a grade de cards comeca depois da barra
 FILTROS_FIM = 1206
 
