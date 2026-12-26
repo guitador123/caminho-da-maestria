@@ -233,19 +233,25 @@ COLUNA_NOMES = 170
 
 
 def altura_barras(series):
-    """Altura do painel de barras com a tabela de `series` linhas."""
+    """Altura do painel de barras com a tabela de `series` linhas (com uma
+    serie so nao ha tabela: o numero em cima da barra ja diz tudo)."""
+    if series == 1:
+        return 78 + ALTURA_BARRAS + 46
     return 78 + ALTURA_BARRAS + 40 + series * ALTURA_LINHA_TABELA + 14
 
 
-def _barras_com_tabela(d, x, y, largura, rotulos, series, parcial_ultimo):
+def _barras_com_tabela(d, x, y, largura, rotulos, series, parcial_ultimo,
+                       maior=0):
     """Barras empilhadas por semana e, embaixo de cada uma, o numero exato
     de cada parte. series = [(nome, valores, cor), ...], de baixo para cima
-    (a tabela segue a ordem da pilha, de cima para baixo)."""
+    (a tabela segue a ordem da pilha, de cima para baixo). `maior` iguala o
+    eixo de graficos vizinhos; uma serie so dispensa a tabela."""
     n = len(rotulos)
     totais = [sum(v[i] or 0 for _n, v, _c in series) for i in range(n)]
-    eixo = marcas(0, max(1, *totais), quantas=4)
+    eixo = marcas(0, max(1, maior, *totais), quantas=4)
     maximo = eixo[-1]
-    area_x1, x2, y2 = x + COLUNA_NOMES, x + largura, y + ALTURA_BARRAS
+    area_x1 = x + (COLUNA_NOMES if len(series) > 1 else 40)
+    x2, y2 = x + largura, y + ALTURA_BARRAS
     for valor in eixo:
         gy = y2 - ALTURA_BARRAS * valor / maximo
         d.line((area_x1, gy, x2, gy), fill=GRADE, width=1)
@@ -270,6 +276,8 @@ def _barras_com_tabela(d, x, y, largura, rotulos, series, parcial_ultimo):
         _texto(d, (cx, base - 5), numero(totais[i]), 14, TEXTO, "bold",
                ancora="mb")
         _texto(d, (cx, y2 + 10), rotulos[i], 12, SUAVE, ancora="mt")
+    if len(series) == 1:
+        return
     for k, (nome, valores, cor) in enumerate(reversed(series)):
         ly = y2 + 40 + (k + 0.5) * ALTURA_LINHA_TABELA
         d.line((x, ly - ALTURA_LINHA_TABELA / 2, x2,
@@ -565,23 +573,35 @@ def montar(semanas, atual, destaque=None, nick="", versao=""):
                        rotulos, [s.get(chave) for s in visiveis], cor, parcial)
     y += altura_painel + VAO
 
-    # --- pecas e desafios por semana (com o numero de cada parte) --------
+    # --- pecas por semana: equipamentos e acessorios (lado a lado, no
+    # mesmo eixo, para as barras dos dois se compararem) -----------------
     contagens = [h.contagem_pecas(s) for s in visiveis]
-    feitos = [h.contagem_desafios(s)["por_desafio"] for s in visiveis]
-    for titulo_painel, series in (
-            ("Peças do Void por semana",
-             [("Equipamentos", [c["equipamentos"] for c in contagens], ROXO),
-              ("Acessórios", [c["acessorios"] for c in contagens], LILAS)]),
-            ("Desafios semanais feitos",
-             [(rotulo, [f[chave] for f in feitos], CORES_DESAFIOS[chave])
-              for chave, rotulo in h.DESAFIOS])):
-        altura_painel = altura_barras(len(series))
-        img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura_painel))
+    maior = max(max(c["equipamentos"], c["acessorios"]) for c in contagens)
+    altura_painel = altura_barras(1)
+    for lado, (nome, chave, cor) in enumerate([
+            ("Equipamentos", "equipamentos", ROXO),
+            ("Acessórios", "acessorios", LILAS)]):
+        x = MARGEM + lado * (meia + VAO)
+        img = _painel(img, (x, y, x + meia, y + altura_painel))
         d = ImageDraw.Draw(img)
-        _titulo_secao(d, MARGEM + 24, y + 22, titulo_painel + sufixo)
-        _barras_com_tabela(d, MARGEM + 24, y + 78, largura_util - 48, rotulos,
-                           series, parcial)
-        y += altura_painel + VAO
+        _titulo_secao(d, x + 24, y + 22,
+                      f"{nome} do Void por semana" + sufixo)
+        _barras_com_tabela(d, x + 24, y + 78, meia - 48, rotulos,
+                           [(nome, [c[chave] for c in contagens], cor)],
+                           parcial, maior)
+    y += altura_painel + VAO
+
+    # --- desafios por semana (com o numero de cada um) -------------------
+    feitos = [h.contagem_desafios(s)["por_desafio"] for s in visiveis]
+    series = [(rotulo, [f[chave] for f in feitos], CORES_DESAFIOS[chave])
+              for chave, rotulo in h.DESAFIOS]
+    altura_painel = altura_barras(len(series))
+    img = _painel(img, (MARGEM, y, LARGURA - MARGEM, y + altura_painel))
+    d = ImageDraw.Draw(img)
+    _titulo_secao(d, MARGEM + 24, y + 22, "Desafios semanais feitos" + sufixo)
+    _barras_com_tabela(d, MARGEM + 24, y + 78, largura_util - 48, rotulos,
+                       series, parcial)
+    y += altura_painel + VAO
 
     # --- pecas por tipo (semana em destaque) ------------------------------
     linhas = max(len(h.EQUIPAMENTOS), len(h.ACESSORIOS))
