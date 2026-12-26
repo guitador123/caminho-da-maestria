@@ -54,11 +54,18 @@ class FiltrosMixin:
                               tamanho=(largura, altura), raio=16)),
             tags=("filtros",))
 
-        # icone + titulo
-        self._icone(icone, x1 + lay.f(24), y1 + lay.f(20), lay.f(18),
-                    cor=(167, 139, 250, 255), tags=("filtros",))
-        self._texto(x1 + lay.f(42), y1 + lay.f(11), titulo, 13,
-                    cor=tv.CORES["texto"], peso="bold", tags=("filtros",))
+        # icone + titulo, centralizados juntos no painel
+        item = self._texto(x1 + lay.f(42), y1 + lay.f(11), titulo, 13,
+                           cor=tv.CORES["texto"], peso="bold",
+                           tags=("filtros",))
+        desvio = 0
+        if not slim:
+            # do lado esquerdo do icone (15) ate o fim do titulo
+            fim = self.canvas.bbox(item)[2]
+            desvio = round((x1 + x2 - (x1 + lay.f(15)) - fim) / 2)
+            self.canvas.move(item, desvio, 0)
+        self._icone(icone, x1 + lay.f(24) + desvio, y1 + lay.f(20),
+                    lay.f(18), cor=(167, 139, 250, 255), tags=("filtros",))
 
         if slim:
             # tudo numa linha so
